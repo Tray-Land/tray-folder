@@ -507,6 +507,119 @@ public sealed class FolderViewModelTests
     }
 
     [TestMethod]
+    public async Task LoadThumbnail_SizeFollowsTheIconSize()
+    {
+        TestResources resources = new();
+        using FolderViewModel vm = await ShowAsync(new TestFolders { Entries = [TestEntries.File("a.png")] }, resources: resources);
+
+        vm.SetIconSizeCommand.Execute(IconSize.Small);
+        vm.LoadThumbnail(vm.Items[0]);
+        vm.SetIconSizeCommand.Execute(IconSize.Large);
+        vm.LoadThumbnail(vm.Items[0]);
+
+        CollectionAssert.AreEqual(new uint[] { 16, 48 }, resources.ThumbnailCalls.Select(c => c.Size).ToArray());
+        Assert.AreEqual(vm.Layout, vm.Items[0].Layout);
+    }
+
+    [TestMethod]
+    public async Task ShowDetails_Off_DropsThemFromTheAccessibleNameToo()
+    {
+        using FolderViewModel vm = await ShowAsync(new TestFolders { Entries = [TestEntries.File("a.png")] });
+        StringAssert.StartsWith(vm.Items[0].ToString(), "a.png, ");
+
+        vm.Options.ShowDetails = false;
+
+        Assert.AreEqual("a.png", vm.Items[0].ToString());
+    }
+
+    [TestMethod]
+    public async Task ShowControls_Off_HidesTheToolbarsAndFooter()
+    {
+        using FolderViewModel vm = await ShowAsync(new TestFolders());
+        Assert.IsTrue(vm.IsHeaderShown && vm.IsSearchShown && vm.IsFooterShown);
+        vm.IsPinned = true;
+
+        vm.Options.ShowControls = false;
+
+        Assert.IsTrue(vm.IsHeaderShown, "The folder name is a separate choice.");
+        Assert.IsFalse(vm.IsSearchShown);
+        Assert.IsFalse(vm.IsFooterShown);
+        Assert.IsFalse(vm.IsPinned, "There is no pin button left to turn it off.");
+
+        vm.Options.ShowFolderName = false;
+        Assert.IsFalse(vm.IsHeaderShown);
+    }
+
+    [TestMethod]
+    public async Task ShowSearch_ControlsHidden_BringsSearchBackUntilEscape()
+    {
+        TestFolders folders = new() { ViewOptions = new FolderViewOptions { ShowControls = false } };
+        using FolderViewModel vm = await ShowAsync(folders);
+
+        vm.ShowSearchCommand.Execute(null);
+        Assert.IsTrue(vm.IsSearchShown);
+        Assert.IsTrue(vm.IsFooterShown);
+
+        Assert.IsTrue(vm.EndSearch());
+        Assert.IsFalse(vm.IsSearchShown);
+        Assert.IsFalse(vm.EndSearch(), "The next Escape hides the flyout.");
+    }
+
+    [TestMethod]
+    public async Task IsSearchShown_ReopenedWithASearchStillOn_KeepsItVisible()
+    {
+        TestFolders folders = new() { ViewOptions = new FolderViewOptions { ShowControls = false } };
+        using FolderViewModel vm = await ShowAsync(folders);
+        vm.ShowSearchCommand.Execute(null);
+        vm.SearchText = "a";
+
+        vm.OnHidden();
+        vm.OnShown();
+        Assert.IsTrue(vm.IsSearchShown, "Files the search hides must not go missing unexplained.");
+
+        vm.SearchText = string.Empty;
+        vm.OnHidden();
+        vm.OnShown();
+        Assert.IsFalse(vm.IsSearchShown);
+    }
+
+    [TestMethod]
+    public async Task IsFooterShown_ControlsHiddenWithAFilterOn_ShowsTheCount()
+    {
+        TestFolders folders = new() { ViewOptions = new FolderViewOptions { ShowControls = false } };
+        using FolderViewModel vm = await ShowAsync(folders);
+
+        vm.FilterKindCommand.Execute(FileKind.Image);
+
+        Assert.IsTrue(vm.IsFooterShown);
+    }
+
+    [TestMethod]
+    public async Task Activate_ControlsHidden_OpensFilesInsteadOfPreviewingThem()
+    {
+        TestFolders folders = new()
+        {
+            Entries = [TestEntries.Folder("sub"), TestEntries.File("a.txt")],
+            ViewOptions = new FolderViewOptions { ShowControls = false, GroupBy = GroupField.None },
+        };
+        TestFileActions files = new();
+        TestNavigation navigation = new();
+        using FolderViewModel vm = await ShowAsync(folders, files: files, navigation: navigation);
+        FileItemViewModel file = vm.Items.Single(i => !i.IsFolder);
+
+        await vm.ActivateCommand.ExecuteAsync(file);
+        CollectionAssert.AreEqual(new[] { file.FullPath }, files.Opens);
+        Assert.IsNull(navigation.DetailItem);
+
+        vm.MenuTarget = file;
+        await vm.PreviewTargetCommand.ExecuteAsync(null);
+        Assert.AreSame(file, navigation.DetailItem);
+
+        await vm.ActivateCommand.ExecuteAsync(vm.Items.Single(i => i.IsFolder));
+        Assert.AreEqual(@"C:\files\sub", vm.CurrentPath);
+    }
+
+    [TestMethod]
     public async Task LoadThumbnail_SizeFollowsTheView()
     {
         TestResources resources = new();

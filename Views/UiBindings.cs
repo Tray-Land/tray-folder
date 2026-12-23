@@ -10,6 +10,8 @@ public static class UiBindings
 
     public static bool Not(bool value) => !value;
 
+    public static Thickness RowPadding(ItemLayout layout) => new(0, layout.RowPadding, 0, layout.RowPadding);
+
     /// <summary>Whether a radio menu item's value is the option's current one.</summary>
     public static bool Is(object current, object value) => Equals(current, value);
 

@@ -9,8 +9,6 @@ namespace TrayFolder.ViewModels;
 
 public sealed partial class FolderViewModel : VisibleViewModel
 {
-    private const uint ListThumbnailSize = 32;
-    private const uint TileThumbnailSize = 96;
     private const int PrefetchedRows = 20;
 
     private static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(150);
@@ -64,6 +62,21 @@ public sealed partial class FolderViewModel : VisibleViewModel
 
     public bool IsFiltered => Options.IsFiltered;
 
+    /// <summary>The size of the rows or tiles, which every row carries too so its template can bind to it.</summary>
+    public ItemLayout Layout => ItemLayout.For(Options);
+
+    public bool ShowControls => Options.ShowControls;
+
+    public bool ShowFolderName => Options.ShowFolderName;
+
+    public bool IsHeaderShown => ShowControls || ShowFolderName;
+
+    /// <summary>With the controls hidden, search is there only while it's in use: Ctrl+F brings it, Escape ends it.</summary>
+    public bool IsSearchShown => ShowControls || IsSearching || SearchText.Length > 0;
+
+    /// <summary>The count also shows whenever something is hiding files, so none go missing unexplained.</summary>
+    public bool IsFooterShown => IsSearchShown || IsFiltered;
+
     public string ViewGlyph => IsTiles ? "" : "";
 
     public string FilterTip => Text.Get(IsFiltered ? "FilterOn" : "Filter");
@@ -103,7 +116,13 @@ public sealed partial class FolderViewModel : VisibleViewModel
     public partial string FolderGlyph { get; private set; } = FolderChoice.DefaultGlyph;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSearchShown), nameof(IsFooterShown))]
     public partial string SearchText { get; set; } = string.Empty;
+
+    /// <summary>The user asked for search while the controls are hidden.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSearchShown), nameof(IsFooterShown))]
+    public partial bool IsSearching { get; private set; }
 
     /// <summary>Pinned: light-dismiss is off, so several files can be dragged out one after another.</summary>
     [ObservableProperty]
@@ -165,8 +184,20 @@ public sealed partial class FolderViewModel : VisibleViewModel
     public partial FileItemViewModel? MenuTarget { get; set; }
 
     /// <summary>Loads a row's thumbnail at the size the current view shows it.</summary>
-    public void LoadThumbnail(FileItemViewModel item) =>
-        _ = item.LoadThumbnailAsync(IsTiles ? TileThumbnailSize : ListThumbnailSize, VisibleToken);
+    public void LoadThumbnail(FileItemViewModel item) => _ = item.LoadThumbnailAsync(Layout.ThumbnailSize, VisibleToken);
+
+    /// <summary>Clears the search and puts its row away if it was only up for searching; false when there was nothing to end.</summary>
+    public bool EndSearch()
+    {
+        if (SearchText.Length == 0 && !IsSearching)
+        {
+            return false;
+        }
+
+        IsSearching = false;
+        ClearSearch();
+        return true;
+    }
 
     /// <summary>Gets a row ready to drag; a press may be the start of one.</summary>
     public void Prefetch(FileItemViewModel item) => _ = item.PrefetchAsync(VisibleToken);
@@ -221,6 +252,7 @@ public sealed partial class FolderViewModel : VisibleViewModel
         // Deleted files stay in the Recycle Bin; only the quick undo goes.
         DismissDeleteNotice();
         EndDrag();
+        IsSearching = false;
     }
 
     protected override void OnFailureReported(Exception exception) =>
@@ -288,6 +320,10 @@ public sealed partial class FolderViewModel : VisibleViewModel
     [RelayCommand]
     private void Search() => Arrange();
 
+    /// <summary>Brings the search row up if the controls are hidden; otherwise it's there already.</summary>
+    [RelayCommand]
+    private void ShowSearch() => IsSearching = !ShowControls;
+
     [RelayCommand]
     private void ClearSearch()
     {
@@ -316,8 +352,15 @@ public sealed partial class FolderViewModel : VisibleViewModel
         return NavigateAndRefreshAsync(path);
     }
 
+    /// <summary>
+    /// What a click or Enter does. Folders open in the list and files preview, except that without the
+    /// extra controls the flyout is a plain launcher and files open right away.
+    /// </summary>
     [RelayCommand]
-    private Task ActivateAsync(FileItemViewModel item)
+    private Task ActivateAsync(FileItemViewModel item) =>
+        item.IsFolder || ShowControls ? PreviewAsync(item) : OpenAsync([item]);
+
+    private Task PreviewAsync(FileItemViewModel item)
     {
         if (item.IsFolder)
         {
@@ -367,7 +410,7 @@ public sealed partial class FolderViewModel : VisibleViewModel
     private Task OpenFolderAsync() => RunFileActionAsync(token => _files.OpenFolderAsync(CurrentPath, token));
 
     [RelayCommand]
-    private Task PreviewTargetAsync() => MenuTarget is { } target ? ActivateAsync(target) : Task.CompletedTask;
+    private Task PreviewTargetAsync() => MenuTarget is { } target ? PreviewAsync(target) : Task.CompletedTask;
 
     [RelayCommand]
     private Task OpenTargetsAsync() => OpenAsync(Targets);
@@ -443,6 +486,9 @@ public sealed partial class FolderViewModel : VisibleViewModel
 
     [RelayCommand]
     private void SetView(ViewMode value) => Options.View = value;
+
+    [RelayCommand]
+    private void SetIconSize(IconSize value) => Options.IconSize = value;
 
     [RelayCommand]
     private void ClearFilters() => UpdateOptions(() =>
@@ -683,6 +729,7 @@ public sealed partial class FolderViewModel : VisibleViewModel
     {
         _searchDelay.Cancel();
         DateTime now = _time.GetLocalNow().DateTime;
+        ItemLayout layout = Layout;
         Dictionary<string, FileItemViewModel> rows = new(StringComparer.OrdinalIgnoreCase);
         foreach (FileEntry entry in _entries)
         {
@@ -691,6 +738,7 @@ public sealed partial class FolderViewModel : VisibleViewModel
                 ? existing
                 : new FileItemViewModel(entry, now, Text, _resources, Errors);
             row.ShowExtension = Options.ShowExtensions;
+            row.Layout = layout;
             row.RefreshDate(now);
             rows[entry.FullPath] = row;
         }
@@ -750,10 +798,19 @@ public sealed partial class FolderViewModel : VisibleViewModel
         OnPropertyChanged(nameof(IsGrouped));
         OnPropertyChanged(nameof(IsFiltered));
         OnPropertyChanged(nameof(FilterTip));
+        OnPropertyChanged(nameof(ShowControls));
+        OnPropertyChanged(nameof(ShowFolderName));
+        OnPropertyChanged(nameof(IsHeaderShown));
+        OnPropertyChanged(nameof(IsSearchShown));
+        OnPropertyChanged(nameof(IsFooterShown));
+
+        // The pin button goes with the controls, and nothing else could unpin the flyout.
+        IsPinned = IsPinned && ShowControls;
         Arrange();
 
         // A view or grouping switch needs a new item source even when the same rows remain visible.
         OnPropertyChanged(nameof(Groups));
+        OnPropertyChanged(nameof(Layout));
     });
 
     private void UpdateHeader()

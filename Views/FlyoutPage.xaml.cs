@@ -64,10 +64,7 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
                 ActiveView.Focus(FocusState.Keyboard);
             }
         });
-        foreach (FileItemViewModel item in _realizedItems)
-        {
-            QueueThumbnail(item);
-        }
+        QueueThumbnails();
     }
 
     public void OnHidden()
@@ -87,14 +84,14 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
 
     public bool HandleEscape()
     {
-        if (ViewModel.SearchText.Length == 0)
+        bool ended = ViewModel.EndSearch();
+        if (ended)
         {
-            return false;
+            UpdateLayout(); // the list was just refilled, and can't take focus until its rows exist
+            ActiveView.Focus(FocusState.Keyboard);
         }
 
-        ViewModel.ClearSearchCommand.Execute(null);
-        ActiveView.Focus(FocusState.Keyboard);
-        return true;
+        return ended;
     }
 
     private static FileItemViewModel? ItemFromSource(object source) =>
@@ -121,6 +118,28 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         {
             ShowItems();
         }
+        else if (e.PropertyName == nameof(FolderViewModel.Layout) && ViewModel.IsVisible)
+        {
+            // Rows that stay on screen need a sharper thumbnail when they grow.
+            QueueThumbnails();
+        }
+    }
+
+    /// <summary>
+    /// Focuses the first of these that is on screen. The toolbars can be hidden, so what's above or
+    /// below a control depends on the folder's options; <see cref="Control.Focus"/> skips hidden ones.
+    /// </summary>
+    private static bool FocusFirst(params ReadOnlySpan<Control> controls)
+    {
+        foreach (Control control in controls)
+        {
+            if (control.Focus(FocusState.Keyboard))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -206,8 +225,9 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         bool plain = !IsModifierDown(VirtualKey.Control) && !IsModifierDown(VirtualKey.Shift) && !IsModifierDown(VirtualKey.Menu);
         e.Handled = e.Key switch
         {
-            // Up from the top row continues to the search box instead of stopping at the list's edge.
-            VirtualKey.Up when plain && IsOnFirstRow() => SearchBox.Focus(FocusState.Keyboard),
+            // Up from the top row continues to the toolbars instead of stopping at the list's edge.
+            // With none on screen it stays put, for the same reason as Down from the last row.
+            VirtualKey.Up when plain && IsOnFirstRow() => FocusFirst(SearchBox, FolderButton) || true,
             // Down from the last row stays put; left to XY focus it would wrap around to the toolbar.
             VirtualKey.Down when plain && IsOnLastRow() => true,
             // Space toggles the focused row in or out of the selection, so several can be picked by keyboard.
@@ -243,24 +263,21 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         {
             if (inSearchRow)
             {
-                (focused switch
+                Control above = focused switch
                 {
                     var f when ReferenceEquals(f, SortButton) => OpenFolderButton,
                     var f when ReferenceEquals(f, FilterButton) => PinButton,
                     var f when ReferenceEquals(f, ViewButton) => SettingsButton,
-                    _ => (Control)FolderButton,
-                }).Focus(FocusState.Keyboard);
+                    _ => FolderButton,
+                };
+                FocusFirst(above, FolderButton, OpenFolderButton);
             }
 
             e.Handled = true; // the top row has nothing above it
             return;
         }
 
-        if (!inSearchRow)
-        {
-            SearchBox.Focus(FocusState.Keyboard);
-        }
-        else
+        if (inSearchRow || !FocusFirst(SearchBox))
         {
             FocusFirstItem(ActiveView.SelectedItem as FileItemViewModel);
         }
@@ -316,7 +333,7 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
 
     private bool IsAbove(UIElement a, UIElement b) => Top(a) < Top(b);
 
-    /// <summary>Previews or opens the focused row; with several rows selected and the focused one among them, opens them all.</summary>
+    /// <summary>Does what a click on the focused row does; with several rows selected and the focused one among them, opens them all.</summary>
     private bool ActivateFocusedItem()
     {
         if (FocusManager.GetFocusedElement(XamlRoot) is not SelectorItem { Content: FileItemViewModel item })
@@ -480,6 +497,14 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         QueueThumbnail(item);
     }
 
+    private void QueueThumbnails()
+    {
+        foreach (FileItemViewModel item in _realizedItems)
+        {
+            QueueThumbnail(item);
+        }
+    }
+
     private void QueueThumbnail(FileItemViewModel item) =>
         DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => ViewModel.LoadThumbnail(item));
 
@@ -596,6 +621,8 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
 
     private void FocusSearch_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        ViewModel.ShowSearchCommand.Execute(null);
+        UpdateLayout(); // a row that was hidden can't take focus until it has been laid out
         SearchBox.Focus(FocusState.Keyboard);
         SearchBox.SelectAll();
         args.Handled = true;

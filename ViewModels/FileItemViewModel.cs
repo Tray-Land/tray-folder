@@ -54,6 +54,9 @@ public sealed partial class FileItemViewModel : ObservableObject
     public partial bool ShowExtension { get; set; } = true;
 
     [ObservableProperty]
+    public partial ItemLayout Layout { get; set; } = ItemLayout.Default;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Details))]
     public partial string ModifiedText { get; private set; } = string.Empty;
 
@@ -110,7 +113,9 @@ public sealed partial class FileItemViewModel : ObservableObject
         }
     }
 
-    public override string ToString() => _text.Format("FileAccessibleName", Entry.Name, Details);
+    /// <summary>What a screen reader calls the row. It leaves out the details when the user chose not to see them.</summary>
+    public override string ToString() =>
+        Layout.ShowDetails ? _text.Format("FileAccessibleName", Entry.Name, Details) : Entry.Name;
 
     private async Task ResolveAsync(CancellationToken token)
     {
