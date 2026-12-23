@@ -75,7 +75,7 @@ public partial class App : Application
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         CreateServices();
 
-        _icons = new FolderTrayIcons(_services.Profiles, _services.Folders, p => EnsureFlyout(p).Toggle(), BuildTrayMenu);
+        _icons = new FolderTrayIcons(_services.Profiles, _services.Folders, p => EnsureFlyout(p).Toggle(), BuildTrayMenu, _services.Errors);
         SystemThemeService.Changed += (_, _) => _dispatcher.TryEnqueue(() => _icons?.Redraw());
 
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);

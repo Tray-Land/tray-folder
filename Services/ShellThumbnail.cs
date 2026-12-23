@@ -16,8 +16,12 @@ internal static partial class ShellThumbnail
 
     private static readonly Guid ImageFactoryId = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
 
-    /// <summary>Premultiplied BGRA pixels, top-down.</summary>
-    public sealed record Pixels(byte[] Data, int Width, int Height);
+    /// <summary>BGRA pixels, top-down. Thumbnails are premultiplied, as XAML wants them.</summary>
+    public sealed record Pixels(byte[] Data, int Width, int Height)
+    {
+        /// <summary>False when every pixel's alpha is 0, which is how GDI hands back bitmaps that don't have any.</summary>
+        public bool HasAlpha { get; } = MemoryMarshal.Cast<byte, uint>(Data).ContainsAnyInRange(0x01000000u, uint.MaxValue);
+    }
 
     /// <summary>Reads the thumbnail (or icon) for <paramref name="path"/>. Call on a worker thread.</summary>
     /// <remarks>
@@ -44,7 +48,16 @@ internal static partial class ShellThumbnail
                 return null;
             }
 
-            return ReadBitmap(bitmap);
+            Pixels? pixels = ReadBitmap(bitmap);
+            if (pixels is { HasAlpha: false })
+            {
+                foreach (ref uint pixel in MemoryMarshal.Cast<byte, uint>(pixels.Data.AsSpan()))
+                {
+                    pixel |= 0xFF000000;
+                }
+            }
+
+            return pixels;
         }
         catch
         {
@@ -52,10 +65,7 @@ internal static partial class ShellThumbnail
         }
         finally
         {
-            if (bitmap != 0)
-            {
-                DeleteObject(bitmap);
-            }
+            DeleteBitmap(bitmap);
 
             if (factory != 0)
             {
@@ -77,7 +87,8 @@ internal static partial class ShellThumbnail
         return image;
     }
 
-    private static unsafe Pixels? ReadBitmap(nint bitmap)
+    /// <summary>A bitmap's pixels as GDI holds them, whatever its own format.</summary>
+    public static unsafe Pixels? ReadBitmap(nint bitmap)
     {
         NativeBitmap info;
         if (GetObject(bitmap, sizeof(NativeBitmap), &info) == 0 || info.Width <= 0 || info.Height == 0)
@@ -114,26 +125,15 @@ internal static partial class ShellThumbnail
             ReleaseDC(0, dc);
         }
 
-        // Pictures without transparency come back with alpha 0 everywhere; make them opaque.
-        bool anyAlpha = false;
-        for (int i = 3; i < data.Length; i += 4)
-        {
-            if (data[i] != 0)
-            {
-                anyAlpha = true;
-                break;
-            }
-        }
-
-        if (!anyAlpha)
-        {
-            for (int i = 3; i < data.Length; i += 4)
-            {
-                data[i] = 255;
-            }
-        }
-
         return new Pixels(data, width, height);
+    }
+
+    public static void DeleteBitmap(nint bitmap)
+    {
+        if (bitmap != 0)
+        {
+            DeleteObject(bitmap);
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]

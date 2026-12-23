@@ -29,7 +29,12 @@ SetProcessWorkingSetSize
 SetWindowLong
 SHAppBarMessage
 Shell_NotifyIconGetRect
-
 SHFileOperation
 SHFILEOPSTRUCTW
 FO_DELETE
+CreateIconFromResourceEx
+DestroyIcon
+GetDpiForSystem
+GetIconInfo
+GetSystemMetricsForDpi
+SHDefExtractIcon
