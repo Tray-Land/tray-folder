@@ -86,7 +86,14 @@ public sealed partial class FolderSettingsViewModel : VisibleViewModel
     public int IconSizeIndex
     {
         get => (int)Options.IconSize;
-        set => Options.IconSize = (IconSize)value;
+        set
+        {
+            // A drop-down reports -1 when it has no selection, which isn't a choice.
+            if (value >= 0)
+            {
+                Options.IconSize = (IconSize)value;
+            }
+        }
     }
 
     public bool CanRemove => _profiles.CanRemove;

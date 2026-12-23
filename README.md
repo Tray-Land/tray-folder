@@ -2,6 +2,8 @@
 
 **A folder in your system tray.** Click the icon and your Downloads (or any folder you pick) pops up as a flyout, so you can drag the file you just saved straight into an email, a chat or a document, without opening File Explorer.
 
+Want more than one folder at hand? Add as many as you like. Each gets its own icon, color, shortcut and layout.
+
 Tray Folder is a small, tray-only WinUI 3 app for Windows 10 and 11. It has no main window. It only does work while the flyout is open.
 
 <p align="center">
@@ -19,7 +21,11 @@ Tray Folder is a small, tray-only WinUI 3 app for Windows 10 and 11. It has no m
 - **Real thumbnails.** Rows show the same shell thumbnails as Explorer.
 - **Built-in preview.** Open a file's detail page to see an image, SVG, text file, audio or video clip, or PDF, along with its file info, without leaving the flyout. Large files fall back to info only, so a huge log or a 200 MP photo never stalls the flyout.
 - **Context menu.** Preview, Open, Open with…, Copy, Copy as path and Show in File Explorer.
-- **Any folder.** Point it at Downloads, a screenshots folder, a project's output folder or anywhere else. Recent folders are remembered. The tray icon's tooltip shows which folder it opens.
+- **Any folder, and several of them.** Point it at Downloads, a screenshots folder, a project's output folder or anywhere else. Add more folders in settings and each gets its own tray icon and flyout. Recent folders are remembered. A tray icon's tooltip shows which folder it opens.
+- **Icons you can tell apart.** Give a folder's icon one of ten colors or your own, or pick an icon from an `.ico`, `.exe` or `.dll` file.
+- **As simple as you like.** Choose small, medium or large icons, and hide the date and size, the folder name, or all the buttons and the search box. With the buttons hidden, clicking a file opens it instead of previewing it. Each folder keeps its own choices.
+- **Folders as menus** (optional). Clicking a folder shows what is in it as a menu beside the list, with a submenu for each folder inside.
+- **Shortcuts.** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> shows or hides the first folder from anywhere. Change it or turn it off in settings, and give any folder a shortcut of its own.
 - **Start with Windows** (optional) so the icon is ready after you sign in.
 - **Light and dark.** The tray icon and flyout follow the system theme.
 - **Private and light.** The app has no network access, no accounts and no telemetry. While the flyout is hidden it does nothing: no polling and no file watcher. It reads the folder when you open the flyout and watches it only while the flyout is visible.
@@ -29,10 +35,11 @@ Tray Folder is a small, tray-only WinUI 3 app for Windows 10 and 11. It has no m
 | Do this | To get this |
 |---|---|
 | Click the tray icon | Show or hide the flyout |
-| Right-click the tray icon | Open, Settings, Exit |
+| Right-click the tray icon | Open, Folder settings, Settings, Exit |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> | Show or hide the first folder in the list |
 | Drag a row out of the list | Copy that file into whatever you drop it on |
 | Right-click a row | Preview, Open, Open with…, Copy, Copy as path, Show in File Explorer |
-| <kbd>Esc</kbd> | Step back: detail or settings to the list, then clear the search, then hide the flyout |
+| <kbd>Esc</kbd> | Step back: a folder's settings to all settings, detail or settings to the list, then clear the search, then hide the flyout |
 
 ## Install
 
@@ -41,6 +48,12 @@ Tray Folder is a small, tray-only WinUI 3 app for Windows 10 and 11. It has no m
 Download [TrayFolder.appinstaller](https://github.com/Tray-Land/tray-folder/releases/latest/download/TrayFolder.appinstaller) and open it. Windows installs the right version for your PC (x64 or ARM64) and keeps it updated.
 
 Requires Windows 10 (2004) or later, or Windows 11.
+
+## Several folders
+
+Open settings (the gear in the flyout, or **Settings** in a tray icon's menu) and choose **Add folder…**. Each folder in the list has settings of its own: which folder it shows, its icon, its shortcut and how its list looks. You can also put it first or remove it. Removing a folder only removes its icon and settings, never your files.
+
+Windows may put a new icon in the overflow, behind the arrow next to the other icons. Drag it onto the taskbar to keep it in view; apps can't do that for you.
 
 ## Build from source
 
@@ -88,11 +101,11 @@ Use `-SkipRelease` to build and sign only, or `-SkipRelease -NoSign` to check th
 | Native calls | [CsWin32](https://github.com/microsoft/CsWin32), plus raw vtable calls for shell thumbnails |
 
 ```
-App.xaml.cs        Tray icon, single instance, and the only exit path (no main window)
-Views/             TrayFlyoutWindow hosts FlyoutPage (list), DetailPage (preview + info), SettingsPage
+App.xaml.cs        One flyout per folder, tray menu, single instance, and the only exit path (no main window)
+Views/             TrayFlyoutWindow hosts FlyoutPage (list), DetailPage (preview + info), SettingsPage and FolderSettingsPage
 ViewModels/        State and behavior of each page and row, with the MVVM Toolkit; no WinRT types
-Core/              Pure logic: FolderViewPolicy (sort/filter/group), FileKinds, view options, service interfaces
-Services/          Folder reading and watching, previews, drag data, shell thumbnails, settings (JSON), startup, placement
+Core/              Pure logic: folder profiles, FolderViewPolicy (sort/filter/group), shortcuts, icon colors, layout, service interfaces
+Services/          Tray icons and their drawing, folder reading and watching, previews, drag data, shell thumbnails, settings (JSON), startup, placement
 TrayFolder.Tests/  Unit tests for Core and ViewModels
 ```
 
@@ -102,6 +115,7 @@ A few design choices worth knowing about:
 - **Shell calls stay off the UI thread.** Calling them inside layout callbacks pumps messages and XAML fails fast with a reentrancy error.
 - **The flyout cleans up after itself.** It is hidden on dismiss and closed after a minute hidden. Anything it starts, it stops in `OnHidden` or `Dispose`.
 - **Trim-safe COM.** `ShellThumbnail` avoids `[ComImport]` because trimmed Release builds drop built-in COM marshalling.
+- **Submenus that load on demand.** WinUI submenus have no event for opening, so each starts with a "Loading…" line, and that line being loaded is the signal to read the folder.
 
 See [`CLAUDE.md`](CLAUDE.md) and [`AGENTS.md`](AGENTS.md) for the full conventions used when working in this repo.
 

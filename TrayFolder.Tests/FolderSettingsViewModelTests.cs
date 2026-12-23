@@ -170,6 +170,17 @@ public sealed class FolderSettingsViewModelTests
     }
 
     [TestMethod]
+    public void IconSizeIndex_NoSelection_KeepsTheSize()
+    {
+        using FolderSettingsViewModel vm = Show(Second);
+        Second.View.IconSize = IconSize.Large;
+
+        vm.IconSizeIndex = -1;
+
+        Assert.AreEqual(IconSize.Large, Second.View.IconSize);
+    }
+
+    [TestMethod]
     public void MakeFirst_MovesTheFolderAndTurnsItselfOff()
     {
         FolderProfile second = Second;
