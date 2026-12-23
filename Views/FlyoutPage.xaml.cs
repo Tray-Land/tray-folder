@@ -25,6 +25,7 @@ namespace TrayFolder.Views;
 public sealed partial class FlyoutPage : Page, IFlyoutPage
 {
     private readonly TrayFlyoutWindow _host;
+    private readonly SubfolderMenu _subfolderMenu;
     private readonly HashSet<FileItemViewModel> _realizedItems = [];
     private bool _restoringSelection;
     private bool _focusListWhenFilled;
@@ -33,6 +34,7 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
     {
         _host = host;
         ViewModel = viewModel;
+        _subfolderMenu = new SubfolderMenu(viewModel);
         InitializeComponent();
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         foreach (ListViewBase view in new ListViewBase[] { FileList, FileGrid })
@@ -195,7 +197,7 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
     {
         if (ItemFromSource(e.OriginalSource) is { } item && !IsModifierDown(VirtualKey.Control) && !IsModifierDown(VirtualKey.Shift))
         {
-            TryExecute(ViewModel.ActivateCommand, item);
+            Activate(item);
         }
     }
 
@@ -347,7 +349,19 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         }
 
         // Entering a folder rebuilds the list; keep the keyboard in it.
-        _focusListWhenFilled = item.IsFolder;
+        _focusListWhenFilled = item.IsFolder && !ViewModel.OpensAsMenu(item);
+        return Activate(item);
+    }
+
+    /// <summary>What a click or Enter on a row does.</summary>
+    private bool Activate(FileItemViewModel item)
+    {
+        if (ViewModel.OpensAsMenu(item) && ActiveView.ContainerFromItem(item) is FrameworkElement row)
+        {
+            _ = _subfolderMenu.ShowAsync(item.FullPath, row);
+            return true;
+        }
+
         return TryExecute(ViewModel.ActivateCommand, item);
     }
 

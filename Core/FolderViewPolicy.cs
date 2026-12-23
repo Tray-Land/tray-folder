@@ -22,8 +22,7 @@ public static class FolderViewPolicy
         DateTime now,
         DayOfWeek firstDayOfWeek)
     {
-        List<FileEntry> visible = [.. entries.Where(e => IsVisible(e, options, search, now))];
-        visible.Sort(Comparer(options));
+        List<FileEntry> visible = Sorted(entries, options, search, now);
 
         if (options.GroupBy == GroupField.None)
         {
@@ -39,6 +38,17 @@ public static class FolderViewPolicy
             .Select(g => new EntryGroup(g.Key.Header, g.ToList()))
             .ToList();
     }
+
+    /// <summary>The entries that pass the filters, in the chosen order, without groups.</summary>
+    public static List<FileEntry> Sorted(IEnumerable<FileEntry> entries, FolderViewOptions options, string? search, DateTime now)
+    {
+        List<FileEntry> visible = [.. entries.Where(e => IsVisible(e, options, search, now))];
+        visible.Sort(Comparer(options));
+        return visible;
+    }
+
+    public static string DisplayName(FileEntry entry, bool showExtension) =>
+        showExtension || entry.IsFolder ? entry.Name : Path.GetFileNameWithoutExtension(entry.Name);
 
     public static bool IsVisible(FileEntry entry, FolderViewOptions options, string? search, DateTime now)
     {

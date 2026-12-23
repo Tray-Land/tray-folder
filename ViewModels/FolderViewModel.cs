@@ -360,6 +360,33 @@ public sealed partial class FolderViewModel : VisibleViewModel
     private Task ActivateAsync(FileItemViewModel item) =>
         item.IsFolder || ShowControls ? PreviewAsync(item) : OpenAsync([item]);
 
+    /// <summary>Whether a click on <paramref name="item"/> opens a menu beside it rather than running <see cref="ActivateCommand"/>.</summary>
+    public bool OpensAsMenu(FileItemViewModel item) => item.IsFolder && Options.FoldersAsMenus;
+
+    /// <summary>One level of a folder's menu. Null when it can't be read; the menu then says so itself, next to the click.</summary>
+    /// <exception cref="OperationCanceledException">The flyout was hidden.</exception>
+    public async Task<FolderMenu?> ReadMenuAsync(string path)
+    {
+        CancellationToken token = VisibleToken;
+        try
+        {
+            IReadOnlyList<FileEntry> entries = await _folders.EnumerateAsync(path, token);
+            token.ThrowIfCancellationRequested();
+            return FolderMenu.From(entries, Options, _time.GetLocalNow().DateTime);
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested)
+        {
+            Errors.Report("Read folder menu", ex);
+            return null;
+        }
+    }
+
+    [RelayCommand]
+    private Task OpenPathAsync(string path) => RunFileActionAsync(token => _files.OpenAsync(path, token));
+
+    [RelayCommand]
+    private Task ShowFolderAsync(string path) => NavigateAndRefreshAsync(path);
+
     private Task PreviewAsync(FileItemViewModel item)
     {
         if (item.IsFolder)

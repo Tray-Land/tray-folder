@@ -131,8 +131,8 @@
                         <GridView.ItemTemplate>
                             <DataTemplate x:DataType="viewmodels:IconColorChoice">
                                 <Grid
-                                    Width="30"
-                                    Height="30"
+                                    Width="28"
+                                    Height="28"
                                     Background="Transparent"
                                     ToolTipService.ToolTip="{x:Bind Name, Mode=OneTime}">
                                     <Ellipse
@@ -264,6 +264,25 @@
                         MinWidth="0"
                         AutomationProperties.AutomationId="ShowControlsToggle"
                         IsOn="{x:Bind Options.ShowControls, Mode=TwoWay}"
+                        OffContent=""
+                        OnContent="" />
+                </Grid>
+
+                <Grid Style="{StaticResource SettingsCardStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Uid="FoldersAsMenusTitle" />
+                        <TextBlock x:Uid="FoldersAsMenusNote" Style="{StaticResource SettingsDescriptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        x:Uid="FoldersAsMenusToggle"
+                        Grid.Column="1"
+                        MinWidth="0"
+                        AutomationProperties.AutomationId="FoldersAsMenusToggle"
+                        IsOn="{x:Bind Options.FoldersAsMenus, Mode=TwoWay}"
                         OffContent=""
                         OnContent="" />
                 </Grid>

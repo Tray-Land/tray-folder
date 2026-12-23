@@ -33,7 +33,7 @@ public sealed partial class FileItemViewModel : ObservableObject
 
     public double ItemOpacity => Entry.IsHidden ? 0.6 : 1.0;
 
-    public string DisplayName => ShowExtension || IsFolder ? Entry.Name : Path.GetFileNameWithoutExtension(Entry.Name);
+    public string DisplayName => FolderViewPolicy.DisplayName(Entry, ShowExtension);
 
     public string SizeText => IsFolder ? string.Empty : FolderViewPolicy.FormatSize(Entry.Size);
 

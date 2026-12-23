@@ -159,6 +159,76 @@ public sealed class FolderViewModelTests
     }
 
     [TestMethod]
+    public async Task OpensAsMenu_OnlyFoldersAndOnlyWhenChosen()
+    {
+        TestFolders folders = new() { Entries = [TestEntries.Folder("sub"), TestEntries.File("a.txt")] };
+        using FolderViewModel vm = await ShowAsync(folders);
+        FileItemViewModel folder = vm.Items.Single(i => i.IsFolder);
+        Assert.IsFalse(vm.OpensAsMenu(folder), "Off until chosen.");
+
+        vm.Options.FoldersAsMenus = true;
+
+        Assert.IsTrue(vm.OpensAsMenu(folder));
+        Assert.IsFalse(vm.OpensAsMenu(vm.Items.Single(i => !i.IsFolder)));
+    }
+
+    [TestMethod]
+    public async Task ReadMenu_Folder_LeavesTheListWhereItIs()
+    {
+        TestFolders folders = new() { Entries = [TestEntries.File("a.txt")] };
+        using FolderViewModel vm = await ShowAsync(folders);
+
+        FolderMenu? menu = await vm.ReadMenuAsync(@"C:\files\sub");
+
+        Assert.AreEqual("a.txt", menu!.Entries.Single().Name);
+        Assert.AreEqual(@"C:\files\sub", folders.ReadPaths[^1]);
+        Assert.AreEqual(@"C:\files", vm.CurrentPath);
+    }
+
+    [TestMethod]
+    public async Task ReadMenu_Unreadable_ReturnsNullWithoutAnErrorInTheList()
+    {
+        TestErrors errors = new();
+        TestFolders folders = new();
+        using FolderViewModel vm = await ShowAsync(folders, errors: errors);
+        folders.ReadError = new UnauthorizedAccessException();
+
+        Assert.IsNull(await vm.ReadMenuAsync(@"C:\files\sub"));
+
+        Assert.AreEqual(1, errors.Exceptions.Count);
+        Assert.IsFalse(vm.HasError);
+    }
+
+    [TestMethod]
+    public async Task ReadMenu_FlyoutHidden_IsCanceled()
+    {
+        TestFolders folders = new();
+        using FolderViewModel vm = await ShowAsync(folders);
+        TaskCompletionSource<IReadOnlyList<FileEntry>> pending = new();
+        folders.PendingReads.Enqueue(pending);
+        Task<FolderMenu?> read = vm.ReadMenuAsync(@"C:\files\sub");
+
+        vm.OnHidden();
+        pending.SetResult([]);
+
+        Assert.IsTrue(folders.ReadTokens[^1].IsCancellationRequested);
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => read);
+    }
+
+    [TestMethod]
+    public async Task MenuCommands_OpenTheFileOrShowTheFolderInTheList()
+    {
+        TestFileActions files = new();
+        using FolderViewModel vm = await ShowAsync(new TestFolders(), files: files);
+
+        await vm.OpenPathCommand.ExecuteAsync(@"C:\files\sub\a.txt");
+        await vm.ShowFolderCommand.ExecuteAsync(@"C:\files\sub");
+
+        Assert.AreEqual(@"C:\files\sub\a.txt", files.Opens.Single());
+        Assert.AreEqual(@"C:\files\sub", vm.CurrentPath);
+    }
+
+    [TestMethod]
     public async Task Activate_File_ShowsDetailWithFileSiblingsOnly()
     {
         TestNavigation navigation = new();
