@@ -187,6 +187,13 @@ public sealed partial class FolderViewModel : VisibleViewModel
         IsDragging = false;
     }
 
+    public override void Dispose()
+    {
+        // The options belong to the folder's profile, which outlives this flyout.
+        Options.PropertyChanged -= Options_PropertyChanged;
+        base.Dispose();
+    }
+
     protected override void OnActivated()
     {
         _folders.RootChanged += RootChanged;
@@ -334,12 +341,15 @@ public sealed partial class FolderViewModel : VisibleViewModel
         token.ThrowIfCancellationRequested();
         if (path is not null)
         {
-            _folders.SetRoot(path);
+            await ShowRootAsync(path);
         }
     });
 
     [RelayCommand]
-    private Task ChooseKnownFolderAsync(string path) => RunAsync("Choose folder", _ =>
+    private Task ChooseKnownFolderAsync(string path) => RunAsync("Choose folder", _ => ShowRootAsync(path));
+
+    /// <summary>Makes <paramref name="path"/> this icon's folder, or goes back up to it when it already is.</summary>
+    private Task ShowRootAsync(string path)
     {
         if (!FolderPaths.Same(path, RootPath))
         {
@@ -351,7 +361,7 @@ public sealed partial class FolderViewModel : VisibleViewModel
         }
 
         return Task.CompletedTask;
-    });
+    }
 
     [RelayCommand]
     private Task OpenFolderAsync() => RunFileActionAsync(token => _files.OpenFolderAsync(CurrentPath, token));
@@ -717,7 +727,7 @@ public sealed partial class FolderViewModel : VisibleViewModel
         }
     }
 
-    /// <summary>Changes several options as one, so they save and re-sort once.</summary>
+    /// <summary>Changes several options as one, so the list re-sorts once.</summary>
     private void UpdateOptions(Action change)
     {
         _updatingOptions = true;
@@ -733,9 +743,8 @@ public sealed partial class FolderViewModel : VisibleViewModel
         ApplyOptions();
     }
 
-    private void ApplyOptions() => Run("Save view options", () =>
+    private void ApplyOptions() => Run("Apply view options", () =>
     {
-        _folders.ViewOptions = Options;
         OnPropertyChanged(nameof(IsTiles));
         OnPropertyChanged(nameof(ViewGlyph));
         OnPropertyChanged(nameof(IsGrouped));

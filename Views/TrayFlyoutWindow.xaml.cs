@@ -53,10 +53,9 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     private readonly HWND _hwnd;
     private readonly FlyoutPage _page;
     private readonly IFolderRepository _folders;
-    private readonly IStartupService _startup;
-    private readonly IHotkeyService _hotkey;
+    private readonly FlyoutServices _services;
+    private readonly Func<TrayIcon?> _trayIcon;
     private readonly ITextProvider _text;
-    private readonly IErrorReporter _errors;
     private readonly FileActions _files;
     private readonly ShellBackdrop _backdrop = new();
     private readonly UISettings _uiSettings = new();
@@ -90,19 +89,19 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     private int _currentOffset;
     private double _currentOpacity;
 
-    public TrayFlyoutWindow(IFolderRepository folders, IStartupService startup, IHotkeyService hotkey, ITextProvider text, IErrorReporter errors)
+    /// <param name="trayIcon">The folder's icon, which the flyout opens next to; null while it has none.</param>
+    internal TrayFlyoutWindow(FolderProfile profile, FlyoutServices services, Func<TrayIcon?> trayIcon)
     {
-        _folders = folders;
-        _startup = startup;
-        _hotkey = hotkey;
-        _text = text;
-        _errors = errors;
+        _folders = services.Folders(profile);
+        _services = services;
+        _trayIcon = trayIcon;
+        _text = services.Text;
         _files = new FileActions(() => PopupRoot.XamlRoot?.RasterizationScale ?? 1);
         InitializeComponent();
         _hwnd = (HWND)WindowNative.GetWindowHandle(this);
         _page = new FlyoutPage(this, new FolderViewModel(
-            folders, _files, new RecycleBinService(() => _hwnd), _files, new FolderWatcher(DispatcherQueue), this, text,
-            TimeProvider.System, errors));
+            _folders, _files, new RecycleBinService(() => _hwnd), _files, new FolderWatcher(DispatcherQueue), this, _text,
+            TimeProvider.System, services.Errors));
         PageHost.Content = _page;
 
         SystemBackdrop = _backdrop;
@@ -158,12 +157,13 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     public void ShowMainPage() => ShowPage(_page);
 
     public void ShowSettingsPage() =>
-        ShowPage(_settingsPage ??= new SettingsPage(new SettingsViewModel(_folders, _startup, _hotkey, this, _text, _errors, GetVersion())));
+        ShowPage(_settingsPage ??= new SettingsPage(new SettingsViewModel(
+            _folders, _services.Startup, _services.Hotkeys, NameOfFolder, this, _text, _services.Errors, GetVersion())));
 
     /// <summary>Previews a file inside the flyout; <paramref name="siblings"/> feeds previous/next.</summary>
     public void ShowDetailPage(FileItemViewModel item, IReadOnlyList<FileItemViewModel> siblings)
     {
-        _detailPage ??= new DetailPage(this, _files, _text, _errors);
+        _detailPage ??= new DetailPage(this, _files, _text, _services.Errors);
         ShowPage(_detailPage);
         _ = _detailPage.ViewModel.ShowAsync(item, siblings);
     }
@@ -298,7 +298,7 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     public void ShowPopup()
     {
         // Position before showing so the window never flashes at a stale location.
-        WindowPlacementService.PositionNearTray(this, PopupWidth, PopupHeight);
+        WindowPlacementService.PositionNearTray(this, PopupWidth, PopupHeight, _trayIcon());
         _baseX = AppWindow.Position.X;
         _baseY = AppWindow.Position.Y;
 
@@ -372,6 +372,9 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
             CloseWindow();
         }
     }
+
+    private string NameOfFolder(uint id) =>
+        _services.Profiles.Find(id) is { } profile ? _services.Folders(profile).Name : string.Empty;
 
     private string GetVersion()
     {

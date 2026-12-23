@@ -23,40 +23,11 @@ internal static class WindowPlacementService
     private const uint ABE_LEFT = 0, ABE_TOP = 1, ABE_RIGHT = 2, ABE_BOTTOM = 3;
     private const int WindowMargin = 12;
 
-    private static nint _trayIconWindowHandle;
-    private static uint _trayIconId;
-
-    /// <summary>
-    /// Captures the hidden message window WinUIEx uses for the tray icon so the icon rectangle can
-    /// be queried with Shell_NotifyIconGetRect. WinUIEx does not expose it, so this uses reflection
-    /// and silently degrades to cursor/taskbar placement if the internals change.
-    /// </summary>
-    [DynamicDependency(DynamicallyAccessedMemberTypes.NonPublicFields, typeof(TrayIcon))]
-    public static void SetTrayIcon(TrayIcon trayIcon)
+    /// <summary>Moves and resizes <paramref name="window"/> (logical size) next to <paramref name="trayIcon"/>.</summary>
+    public static void PositionNearTray(Window window, int width, int height, TrayIcon? trayIcon)
     {
-        _trayIconId = trayIcon.TrayIconId;
-        try
-        {
-            FieldInfo? field = typeof(TrayIcon).GetField("_windowHandle", BindingFlags.Instance | BindingFlags.NonPublic);
-            _trayIconWindowHandle = field?.GetValue(trayIcon) switch
-            {
-                nint handle => handle,
-                object boxed => ReadHandle(boxed),
-                _ => 0,
-            };
-        }
-        catch
-        {
-            _trayIconWindowHandle = 0;
-        }
-    }
-
-    /// <summary>Moves and resizes <paramref name="window"/> (logical size) next to the tray icon.</summary>
-    public static void PositionNearTray(Window window, int width, int height)
-    {
-        bool haveIcon = TryGetTrayIconRect(out RECT iconRect);
         PointInt32 anchor;
-        if (haveIcon)
+        if (trayIcon is not null && TryGetTrayIconRect(trayIcon, out RECT iconRect))
         {
             anchor = new((iconRect.left + iconRect.right) / 2, (iconRect.top + iconRect.bottom) / 2);
         }
@@ -112,10 +83,11 @@ internal static class WindowPlacementService
         window.AppWindow.MoveAndResize(new RectInt32(work.X + ((work.Width - w) / 2), work.Y + ((work.Height - h) / 2), w, h));
     }
 
-    private static bool TryGetTrayIconRect(out RECT rect)
+    private static bool TryGetTrayIconRect(TrayIcon trayIcon, out RECT rect)
     {
         rect = default;
-        if (_trayIconWindowHandle == 0)
+        nint owner = GetMessageWindow(trayIcon);
+        if (owner == 0)
         {
             return false;
         }
@@ -123,11 +95,35 @@ internal static class WindowPlacementService
         NOTIFYICONIDENTIFIER id = new()
         {
             cbSize = (uint)Marshal.SizeOf<NOTIFYICONIDENTIFIER>(),
-            hWnd = (HWND)_trayIconWindowHandle,
-            uID = _trayIconId,
+            hWnd = (HWND)owner,
+            uID = trayIcon.TrayIconId,
         };
         // Returns S_OK on success; icons hidden in the overflow area report an empty rect.
         return PInvoke.Shell_NotifyIconGetRect(in id, out rect).Succeeded && rect.right > rect.left;
+    }
+
+    /// <summary>
+    /// The hidden window WinUIEx receives a tray icon's messages on, which Shell_NotifyIconGetRect
+    /// needs to find the icon. WinUIEx does not expose it, so this uses reflection and silently
+    /// degrades to cursor/taskbar placement (0) if the internals change.
+    /// </summary>
+    [DynamicDependency(DynamicallyAccessedMemberTypes.NonPublicFields, typeof(TrayIcon))]
+    private static nint GetMessageWindow(TrayIcon trayIcon)
+    {
+        try
+        {
+            FieldInfo? field = typeof(TrayIcon).GetField("_windowHandle", BindingFlags.Instance | BindingFlags.NonPublic);
+            return field?.GetValue(trayIcon) switch
+            {
+                nint handle => handle,
+                object boxed => ReadHandle(boxed),
+                _ => 0,
+            };
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     private static bool TryGetTaskbarEdge(out RECT rect, out uint edge)

@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using System.Text.Json.Serialization;
 
 namespace TrayFolder.Core;
 
@@ -32,6 +33,13 @@ public enum ViewMode
 {
     List,
     Tiles,
+}
+
+public enum IconSize
+{
+    Small,
+    Medium,
+    Large,
 }
 
 /// <summary>A file or folder as enumerated from disk. No platform dependencies.</summary>
@@ -86,5 +94,25 @@ public sealed partial class FolderViewOptions : ObservableObject
     [ObservableProperty]
     public partial bool ShowExtensions { get; set; } = true;
 
+    [ObservableProperty]
+    public partial IconSize IconSize { get; set; } = IconSize.Medium;
+
+    /// <summary>The line under each name with its date and size.</summary>
+    [ObservableProperty]
+    public partial bool ShowDetails { get; set; } = true;
+
+    /// <summary>The folder's name in the header, which is also the menu that switches folders.</summary>
+    [ObservableProperty]
+    public partial bool ShowFolderName { get; set; } = true;
+
+    /// <summary>The header buttons, the search row and the footer. Without them a click opens a file instead of previewing it.</summary>
+    [ObservableProperty]
+    public partial bool ShowControls { get; set; } = true;
+
+    /// <summary>A click on a folder opens its contents as a menu beside it, instead of in the list.</summary>
+    [ObservableProperty]
+    public partial bool FoldersAsMenus { get; set; }
+
+    [JsonIgnore]
     public bool IsFiltered => Kinds.Count > 0 || Date != DateFilter.Any || !ShowFolders;
 }

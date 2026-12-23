@@ -79,6 +79,9 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
     public void Dispose()
     {
         ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+
+        // The menus bind to the folder's options, which outlive this page and would keep it in memory.
+        Bindings.StopTracking();
         ViewModel.Dispose();
     }
 

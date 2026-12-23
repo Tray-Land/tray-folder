@@ -11,9 +11,16 @@ public sealed record FolderChoice(string Name, string Path, string Glyph)
 public interface IFolderRepository
 {
     string RootPath { get; }
+
+    /// <summary>What to call the folder at <see cref="RootPath"/>, as the tray icon and settings show it.</summary>
+    string Name { get; }
+
     string DownloadsPath { get; }
     IReadOnlyList<string> RecentFolders { get; }
-    FolderViewOptions ViewOptions { get; set; }
+
+    /// <summary>Live and shared: changing one saves it and reaches everything else that shows this folder.</summary>
+    FolderViewOptions ViewOptions { get; }
+
     event EventHandler? RootChanged;
     void SetRoot(string path);
     void ClearRecent();

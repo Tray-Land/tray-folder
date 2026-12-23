@@ -288,7 +288,7 @@ public sealed class FolderViewModelTests
     }
 
     [TestMethod]
-    public async Task OptionToggle_BoundDirectly_AppliesAndSaves()
+    public async Task OptionToggle_BoundDirectly_Applies()
     {
         TestFolders folders = new()
         {
@@ -297,12 +297,38 @@ public sealed class FolderViewModelTests
         };
         using FolderViewModel vm = await ShowAsync(folders);
         Assert.AreEqual(1, vm.Items.Count);
-        folders.ViewOptions = new FolderViewOptions();
-
         vm.Options.ShowHidden = true;
 
         Assert.AreEqual(2, vm.Items.Count);
-        Assert.AreSame(vm.Options, folders.ViewOptions);
+    }
+
+    [TestMethod]
+    public async Task Dispose_OptionsChangeLater_NoLongerReacts()
+    {
+        TestFolders folders = new() { Entries = [TestEntries.File("a.txt")] };
+        FolderViewModel vm = await ShowAsync(folders);
+        List<string?> notifications = [];
+        vm.PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
+
+        vm.Dispose();
+        notifications.Clear();
+        folders.ViewOptions.View = ViewMode.Tiles;
+
+        Assert.AreEqual(0, notifications.Count, "The folder's options outlive the flyout and must not keep it alive.");
+    }
+
+    [TestMethod]
+    public async Task ChooseFolder_SameFolderFromASubfolder_GoesBackUpToIt()
+    {
+        TestFolders folders = new() { Entries = [TestEntries.Folder("sub")] };
+        TestNavigation navigation = new() { PickedFolder = folders.RootPath };
+        using FolderViewModel vm = await ShowAsync(folders, navigation: navigation);
+        await vm.ActivateCommand.ExecuteAsync(vm.Items.Single());
+        Assert.AreEqual(@"C:\files\sub", vm.CurrentPath);
+
+        await vm.ChooseFolderCommand.ExecuteAsync(null);
+
+        Assert.AreEqual(folders.RootPath, vm.CurrentPath);
     }
 
     [TestMethod]

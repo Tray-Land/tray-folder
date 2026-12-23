@@ -35,6 +35,7 @@ internal sealed class TestFolders : IFolderRepository
 {
     public string RootPath { get; private set; } = @"C:\files";
     public string DownloadsPath => @"C:\Downloads";
+    public string Name => FolderPaths.LeafName(RootPath);
     public IReadOnlyList<string> RecentFolders { get; set; } = [];
     public FolderViewOptions ViewOptions { get; set; } = new() { GroupBy = GroupField.None };
     public event EventHandler? RootChanged;
@@ -185,17 +186,6 @@ internal sealed class TestStartup : IStartupService
     {
         WriteCalls.Add((enabled, cancellationToken));
         return Writes.Dequeue().Task;
-    }
-}
-
-internal sealed class TestHotkey : IHotkeyService
-{
-    public HotkeyGesture? Gesture { get; private set; } = HotkeyGesture.Default;
-    public HotkeyResult Status { get; set; } = HotkeyResult.Registered;
-    public HotkeyResult Set(HotkeyGesture? gesture)
-    {
-        Gesture = gesture;
-        return gesture is null ? HotkeyResult.Disabled : Status;
     }
 }
 

@@ -3,6 +3,7 @@
     x:Class="TrayFolder.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:TrayFolder.Views"
     Background="Transparent">
 
     <Page.KeyboardAccelerators>
@@ -125,53 +126,10 @@
                     Style="{StaticResource BodyStrongTextBlockStyle}"
                     Text="General" />
 
-                <Grid
-                    Padding="16,12"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="4"
-                    RowSpacing="8">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <StackPanel>
-                        <TextBlock Text="Global shortcut" />
-                        <TextBlock
-                            x:Name="HotkeyDescriptionText"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Style="{StaticResource CaptionTextBlockStyle}"
-                            Text="{x:Bind ViewModel.HotkeyDescription, Mode=OneWay}"
-                            TextWrapping="Wrap" />
-                    </StackPanel>
-                    <StackPanel
-                        Grid.Row="1"
-                        Orientation="Horizontal"
-                        Spacing="8">
-                        <Button
-                            x:Name="HotkeyButton"
-                            MinWidth="120"
-                            AutomationProperties.AutomationId="HotkeyButton"
-                            AutomationProperties.Name="Change global shortcut"
-                            Click="HotkeyButton_Click"
-                            Content="{x:Bind ViewModel.HotkeyText, Mode=OneWay}"
-                            LostFocus="HotkeyButton_LostFocus"
-                            PreviewKeyDown="HotkeyButton_PreviewKeyDown" />
-                        <Button
-                            x:Name="ResetHotkeyButton"
-                            AutomationProperties.AutomationId="ResetHotkeyButton"
-                            Command="{x:Bind ViewModel.ResetHotkeyCommand}"
-                            Content="Reset"
-                            Visibility="{x:Bind ViewModel.CanResetHotkey, Mode=OneWay}" />
-                        <Button
-                            x:Name="TurnOffHotkeyButton"
-                            AutomationProperties.AutomationId="TurnOffHotkeyButton"
-                            Command="{x:Bind ViewModel.TurnOffHotkeyCommand}"
-                            Content="Turn off"
-                            Visibility="{x:Bind ViewModel.CanTurnOffHotkey, Mode=OneWay}" />
-                    </StackPanel>
-                </Grid>
+                <views:HotkeyRecorder
+                    x:Name="GlobalHotkey"
+                    x:Uid="GlobalHotkey"
+                    ViewModel="{x:Bind ViewModel.Hotkey, Mode=OneTime}" />
 
                 <Grid
                     Padding="16,12"

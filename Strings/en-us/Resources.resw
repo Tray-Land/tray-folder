@@ -42,6 +42,18 @@
   <data name="HotkeyInUse" xml:space="preserve"><value>{0} is used by another app. Choose a different shortcut.</value></data>
   <data name="HotkeyOffDescription" xml:space="preserve"><value>No shortcut. Open the flyout from the tray icon.</value></data>
   <data name="HotkeyRecording" xml:space="preserve"><value>Press the new shortcut, or Esc to cancel.</value></data>
+  <data name="HotkeyNone" xml:space="preserve"><value>None</value></data>
+  <data name="HotkeyFolderReady" xml:space="preserve"><value>Press {0} anywhere to show or hide this folder.</value></data>
+  <data name="HotkeyFolderOff" xml:space="preserve"><value>No shortcut for this folder.</value></data>
+  <data name="HotkeyTakenGlobal" xml:space="preserve"><value>{0} is already the global shortcut. Choose a different one.</value></data>
+  <data name="HotkeyTakenFolder" xml:space="preserve"><value>{0} already opens {1}. Choose a different one.</value></data>
+  <data name="GlobalHotkey.Header" xml:space="preserve"><value>Global shortcut</value></data>
+  <data name="ChangeShortcut" xml:space="preserve"><value>Change shortcut</value></data>
+  <data name="ResetHotkey.Content" xml:space="preserve"><value>Reset</value></data>
+  <data name="TurnOffHotkey.Content" xml:space="preserve"><value>Turn off</value></data>
+  <data name="TrayOpen" xml:space="preserve"><value>Open {0}</value></data>
+  <data name="Settings" xml:space="preserve"><value>Settings</value></data>
+  <data name="Exit" xml:space="preserve"><value>Exit</value></data>
   <data name="HotkeyInvalid" xml:space="preserve"><value>Use Ctrl, Alt, Shift or Win with a letter, number, F key or Space.</value></data>
   <data name="Copy" xml:space="preserve"><value>Copy</value></data>
   <data name="Copied" xml:space="preserve"><value>Copied</value></data>

@@ -1,32 +1,67 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using TrayFolder.Core;
 
 namespace TrayFolder.Services;
 
-/// <summary>Reads folders from disk and tracks which folder the flyout shows. The app holds one for its whole life.</summary>
-internal sealed partial class FolderRepository : IFolderRepository
+/// <summary>
+/// Reads folders from disk and tracks which folder one flyout shows. It keeps nothing of its own
+/// (the path and options live in the profile, recent folders in settings), so make one wherever it's needed.
+/// </summary>
+internal sealed partial class FolderRepository(FolderProfile profile) : IFolderRepository
 {
     private const int MaxRecentFolders = 6;
 
     private static readonly Guid FolderIdDownloads = new("374DE290-123F-4565-9164-39C4925E467B");
     private static readonly Guid FolderIdScreenshots = new("b7bede81-df94-4682-a7d8-57a52620b86f");
 
-    /// <summary>Raised when the chosen folder changes, from the flyout or its settings page.</summary>
-    public event EventHandler? RootChanged;
+    private EventHandler? _rootChanged;
+
+    /// <summary>
+    /// Raised when the chosen folder changes, from the flyout or any settings page. The profile outlives
+    /// every flyout, so this listens to it only while something listens here.
+    /// </summary>
+    public event EventHandler? RootChanged
+    {
+        add
+        {
+            if (_rootChanged is null)
+            {
+                profile.PropertyChanged += Profile_PropertyChanged;
+            }
+
+            _rootChanged += value;
+        }
+
+        remove
+        {
+            _rootChanged -= value;
+            if (_rootChanged is null)
+            {
+                profile.PropertyChanged -= Profile_PropertyChanged;
+            }
+        }
+    }
 
     public string DownloadsPath => GetKnownFolder(FolderIdDownloads)
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
     /// <summary>The folder the flyout opens on: the user's pick, or Downloads.</summary>
-    public string RootPath => SettingsService.FolderPath is { Length: > 0 } path ? path : DownloadsPath;
+    public string RootPath => profile.Path is { Length: > 0 } path ? path : DownloadsPath;
+
+    /// <summary>What to call that folder: the known-folder name, or the last segment.</summary>
+    public string Name
+    {
+        get
+        {
+            string root = RootPath;
+            return KnownFolders().FirstOrDefault(k => FolderPaths.Same(k.Path, root))?.Name ?? FolderPaths.LeafName(root);
+        }
+    }
 
     public IReadOnlyList<string> RecentFolders => SettingsService.RecentFolders;
 
-    public FolderViewOptions ViewOptions
-    {
-        get => SettingsService.ViewOptions;
-        set => SettingsService.ViewOptions = value;
-    }
+    public FolderViewOptions ViewOptions => profile.View;
 
     public void SetRoot(string path)
     {
@@ -39,17 +74,12 @@ internal sealed partial class FolderRepository : IFolderRepository
         }
 
         SettingsService.RecentFolders = [.. recent.Take(MaxRecentFolders)];
-        SettingsService.FolderPath = path;
-        RootChanged?.Invoke(this, EventArgs.Empty);
+        profile.Path = path;
     }
 
     public void ClearRecent() => SettingsService.RecentFolders = [];
 
     public bool DirectoryExists(string path) => Directory.Exists(path);
-
-    /// <summary>Display name for a folder path: the known-folder name, or the last segment.</summary>
-    public string DisplayName(string path) =>
-        KnownFolders().FirstOrDefault(k => FolderPaths.Same(k.Path, path))?.Name ?? FolderPaths.LeafName(path);
 
     /// <summary>Lists a folder's direct children. Runs on a worker thread; skips protected OS files as Explorer does.</summary>
     public Task<IReadOnlyList<FileEntry>> EnumerateAsync(string path, CancellationToken cancellationToken) => Task.Run<IReadOnlyList<FileEntry>>(() =>
@@ -110,6 +140,14 @@ internal sealed partial class FolderRepository : IFolderRepository
 
             return choices;
         }, cancellationToken);
+    }
+
+    private void Profile_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(FolderProfile.Path))
+        {
+            _rootChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     /// <summary>The standard folders offered in the folder menu, skipping any that don't exist.</summary>
