@@ -54,7 +54,7 @@ internal sealed class FileActions(Func<double> rasterizationScale) : IFileAction
     public async Task<object?> LoadThumbnailAsync(string path, uint size, CancellationToken cancellationToken)
     {
         int pixelSize = (int)Math.Ceiling(size * rasterizationScale());
-        ShellThumbnail.Pixels? pixels = await Task.Run(() => ShellThumbnail.Load(path, pixelSize), cancellationToken);
+        ShellThumbnail.Pixels? pixels = await ShellThumbnail.LoadAsync(path, pixelSize, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return pixels is null ? null : ShellThumbnail.ToImage(pixels);
     }

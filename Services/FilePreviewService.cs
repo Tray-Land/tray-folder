@@ -143,7 +143,7 @@ internal sealed class FilePreviewService(ITextProvider text, Func<PreviewViewpor
     private async Task<PreviewResult> LoadThumbnailAsync(FileEntry entry, string typeName, CancellationToken token)
     {
         int size = (int)Math.Ceiling(NoPreviewThumbnailSize * viewport().Scale);
-        ShellThumbnail.Pixels? pixels = await Task.Run(() => ShellThumbnail.Load(entry.FullPath, size), token);
+        ShellThumbnail.Pixels? pixels = await ShellThumbnail.LoadAsync(entry.FullPath, size, token);
         token.ThrowIfCancellationRequested();
         return new PreviewResult(typeName, Thumbnail: pixels is null ? null : ShellThumbnail.ToImage(pixels));
     }

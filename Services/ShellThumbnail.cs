@@ -13,6 +13,10 @@ internal static partial class ShellThumbnail
 {
     private const int SIIGBF_RESIZETOFIT = 0x0;
     private const uint DIB_RGB_COLORS = 0;
+    private const int E_PENDING = unchecked((int)0x8000000A);
+    private const int MaxAttempts = 5;
+
+    private static readonly TimeSpan PendingDelay = TimeSpan.FromMilliseconds(100);
 
     private static readonly Guid ImageFactoryId = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
 
@@ -23,12 +27,31 @@ internal static partial class ShellThumbnail
         public bool HasAlpha { get; } = MemoryMarshal.Cast<byte, uint>(Data).ContainsAnyInRange(0x01000000u, uint.MaxValue);
     }
 
-    /// <summary>Reads the thumbnail (or icon) for <paramref name="path"/>. Call on a worker thread.</summary>
+    /// <summary>The thumbnail (or icon) for <paramref name="path"/>, read on a worker thread; null when the shell has none.</summary>
+    /// <remarks>
+    /// Until the shell has warmed up it answers "pending" for some files, and has the image a moment
+    /// later. Without asking again, those rows would keep their placeholder until the next opening.
+    /// </remarks>
+    public static async Task<Pixels?> LoadAsync(string path, int size, CancellationToken cancellationToken)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            (Pixels? pixels, bool isPending) = await Task.Run(() => Load(path, size), cancellationToken);
+            if (!isPending || attempt == MaxAttempts)
+            {
+                return pixels;
+            }
+
+            await Task.Delay(PendingDelay * attempt, cancellationToken);
+        }
+    }
+
+    /// <summary>One try at the image, and whether the shell says it is still on its way.</summary>
     /// <remarks>
     /// Calls the COM interface through its vtable rather than a [ComImport] interface: trimmed
     /// Release builds drop the runtime's built-in COM marshalling, which fails there at runtime.
     /// </remarks>
-    public static unsafe Pixels? Load(string path, int size)
+    private static unsafe (Pixels? Pixels, bool IsPending) Load(string path, int size)
     {
         nint factory = 0;
         nint bitmap = 0;
@@ -37,15 +60,16 @@ internal static partial class ShellThumbnail
             Guid id = ImageFactoryId;
             if (SHCreateItemFromParsingName(path, 0, in id, out factory) != 0 || factory == 0)
             {
-                return null;
+                return (null, false);
             }
 
             // IShellItemImageFactory: IUnknown's three slots, then GetImage(SIZE, SIIGBF, HBITMAP*).
             void** vtable = *(void***)factory;
             delegate* unmanaged[Stdcall]<nint, NativeSize, int, nint*, int> getImage = (delegate* unmanaged[Stdcall]<nint, NativeSize, int, nint*, int>)vtable[3];
-            if (getImage(factory, new NativeSize { Width = size, Height = size }, SIIGBF_RESIZETOFIT, &bitmap) != 0 || bitmap == 0)
+            int result = getImage(factory, new NativeSize { Width = size, Height = size }, SIIGBF_RESIZETOFIT, &bitmap);
+            if (result != 0 || bitmap == 0)
             {
-                return null;
+                return (null, result == E_PENDING);
             }
 
             Pixels? pixels = ReadBitmap(bitmap);
@@ -57,11 +81,11 @@ internal static partial class ShellThumbnail
                 }
             }
 
-            return pixels;
+            return (pixels, false);
         }
         catch
         {
-            return null;
+            return (null, false);
         }
         finally
         {
