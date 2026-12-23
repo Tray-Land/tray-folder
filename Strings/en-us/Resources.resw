@@ -180,7 +180,7 @@
   <data name="ShowControlsNote.Text" xml:space="preserve"><value>When off, clicking a file opens it instead of previewing it. Ctrl+F still searches, and settings are in the tray icon's menu.</value></data>
   <data name="ShowControlsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Buttons, search and item count</value></data>
   <data name="FoldersAsMenusTitle.Text" xml:space="preserve"><value>Open folders as menus</value></data>
-  <data name="FoldersAsMenusNote.Text" xml:space="preserve"><value>Clicking a folder shows what is in it as a menu beside the list. To drag files out of it, right-click the folder and open it in the list.</value></data>
+  <data name="FoldersAsMenusNote.Text" xml:space="preserve"><value>Clicking a folder shows what is in it as a menu beside the list. To drag files out of it, right-click the folder and choose Open folder here.</value></data>
   <data name="FoldersAsMenusToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Open folders as menus</value></data>
   <data name="ManageHeading.Text" xml:space="preserve"><value>Manage</value></data>
   <data name="FolderOrderTitle.Text" xml:space="preserve"><value>First folder</value></data>
