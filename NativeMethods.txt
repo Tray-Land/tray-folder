@@ -38,3 +38,4 @@ GetDpiForSystem
 GetIconInfo
 GetSystemMetricsForDpi
 SHDefExtractIcon
+PickIconDlg

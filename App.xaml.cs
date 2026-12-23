@@ -139,11 +139,11 @@ public partial class App : Application
         }
     }
 
-    /// <summary>Settings are a page inside the flyout; this opens the folder's flyout on it.</summary>
-    private void ShowSettings(FolderProfile profile)
+    /// <summary>Settings are pages inside the flyout; this opens the folder's flyout on one of them.</summary>
+    private void ShowSettings(FolderProfile profile, Action<TrayFlyoutWindow> showPage)
     {
         TrayFlyoutWindow flyout = EnsureFlyout(profile);
-        flyout.ShowSettingsPage();
+        showPage(flyout);
         if (!flyout.IsPopupVisible)
         {
             flyout.ShowPopup();
@@ -163,7 +163,8 @@ public partial class App : Application
         }
 
         Add(text.Format("TrayOpen", _services.Folders(profile).Name), "\uE8A7", "TrayOpenItem", () => ShowFlyout(profile));
-        Add(text.Get("Settings"), "\uE713", "TraySettingsItem", () => ShowSettings(profile));
+        Add(text.Get("FolderSettings"), "\uE70F", "TrayFolderSettingsItem", () => ShowSettings(profile, f => f.ShowFolderSettingsPage(profile)));
+        Add(text.Get("Settings"), "\uE713", "TraySettingsItem", () => ShowSettings(profile, f => f.ShowSettingsPage()));
         menu.Items.Add(new MenuFlyoutSeparator());
         Add(text.Get("Exit"), "\uE7E8", "TrayExitItem", ExitApp);
         return menu;
@@ -203,7 +204,7 @@ public partial class App : Application
             flyout.CloseWindow();
             if (wasOpen)
             {
-                ShowSettings(_services.Profiles.First);
+                ShowSettings(_services.Profiles.First, f => f.ShowSettingsPage());
             }
         }
     }

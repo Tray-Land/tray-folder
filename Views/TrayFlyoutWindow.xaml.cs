@@ -52,11 +52,12 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
 
     private readonly HWND _hwnd;
     private readonly FlyoutPage _page;
-    private readonly IFolderRepository _folders;
+
     private readonly FlyoutServices _services;
     private readonly Func<TrayIcon?> _trayIcon;
     private readonly ITextProvider _text;
     private readonly FileActions _files;
+    private readonly FolderIcons _icons;
     private readonly ShellBackdrop _backdrop = new();
     private readonly UISettings _uiSettings = new();
     private readonly DispatcherQueueTimer _hideTimer;
@@ -65,6 +66,7 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     private readonly Stopwatch _animationClock = new();
 
     private SettingsPage? _settingsPage;
+    private FolderSettingsPage? _folderSettingsPage;
     private DetailPage? _detailPage;
     private bool _isDragging;
     private bool _isConfirming;
@@ -92,15 +94,16 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     /// <param name="trayIcon">The folder's icon, which the flyout opens next to; null while it has none.</param>
     internal TrayFlyoutWindow(FolderProfile profile, FlyoutServices services, Func<TrayIcon?> trayIcon)
     {
-        _folders = services.Folders(profile);
+
         _services = services;
         _trayIcon = trayIcon;
         _text = services.Text;
         _files = new FileActions(() => PopupRoot.XamlRoot?.RasterizationScale ?? 1);
         InitializeComponent();
         _hwnd = (HWND)WindowNative.GetWindowHandle(this);
+        _icons = new FolderIcons(() => PopupRoot.XamlRoot?.RasterizationScale ?? 1, () => _hwnd);
         _page = new FlyoutPage(this, new FolderViewModel(
-            _folders, _files, new RecycleBinService(() => _hwnd), _files, new FolderWatcher(DispatcherQueue), this, _text,
+            services.Folders(profile), _files, new RecycleBinService(() => _hwnd), _files, new FolderWatcher(DispatcherQueue), this, _text,
             TimeProvider.System, services.Errors));
         PageHost.Content = _page;
 
@@ -158,7 +161,17 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
 
     public void ShowSettingsPage() =>
         ShowPage(_settingsPage ??= new SettingsPage(new SettingsViewModel(
-            _folders, _services.Startup, _services.Hotkeys, NameOfFolder, this, _text, _services.Errors, GetVersion())));
+            _services.Profiles, _services.Folders, _services.Startup, _services.Hotkeys, NameOfFolder, _icons, this, _text,
+            _services.Errors, GetVersion())));
+
+    public void ShowFolderSettingsPage(FolderProfile profile)
+    {
+        FolderSettingsPage? previous = _folderSettingsPage;
+        _folderSettingsPage = new FolderSettingsPage(new FolderSettingsViewModel(profile, _services.Profiles, _services.Folders(profile),
+            _services.Hotkeys, NameOfFolder, _icons, this, _text, _services.Errors));
+        ShowPage(_folderSettingsPage);
+        previous?.Dispose();
+    }
 
     /// <summary>Previews a file inside the flyout; <paramref name="siblings"/> feeds previous/next.</summary>
     public void ShowDetailPage(FileItemViewModel item, IReadOnlyList<FileItemViewModel> siblings)
@@ -269,6 +282,19 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
         }
     }
 
+    /// <summary>One level up: a folder's settings belong under all settings, and everything else under the list.</summary>
+    private void GoBack()
+    {
+        if (CurrentPage is FolderSettingsPage)
+        {
+            ShowSettingsPage();
+        }
+        else
+        {
+            ShowMainPage();
+        }
+    }
+
     private void ShowPage(IFlyoutPage page)
     {
         if (!ReferenceEquals(CurrentPage, page))
@@ -281,12 +307,23 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
             {
                 ReleaseDetailPage();
             }
+
+            if (!ReferenceEquals(page, _folderSettingsPage))
+            {
+                ReleaseFolderSettingsPage();
+            }
         }
 
         if (_isPopupVisible)
         {
             page.OnShown();
         }
+    }
+
+    private void ReleaseFolderSettingsPage()
+    {
+        _folderSettingsPage?.Dispose();
+        _folderSettingsPage = null;
     }
 
     private void ReleaseDetailPage()
@@ -353,6 +390,7 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
         _animationTimer.Stop();
         _page.Dispose();
         ReleaseDetailPage();
+        ReleaseFolderSettingsPage();
         _settingsPage?.Dispose();
         _settingsPage = null;
         PageHost.Content = null;
@@ -559,10 +597,10 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     {
         args.Handled = true;
 
-        // Escape steps back first: detail or settings to the list, a search to no search, then hide.
+        // Escape steps back first: up one page, then a search to no search, then hide.
         if (!IsShowingMain)
         {
-            ShowMainPage();
+            GoBack();
         }
         else if (!_page.HandleEscape())
         {
@@ -576,7 +614,7 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
         if (!IsShowingMain && e.GetCurrentPoint(PopupRoot).Properties.IsXButton1Pressed)
         {
             e.Handled = true;
-            ShowMainPage();
+            GoBack();
         }
     }
 }

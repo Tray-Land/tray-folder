@@ -1,3 +1,5 @@
+using TrayFolder.Core;
+
 namespace TrayFolder.ViewModels;
 
 /// <summary>A yes/no question the flyout asks before doing something it can't take back without effort.</summary>
@@ -7,6 +9,7 @@ public interface IFlyoutNavigation
 {
     void ShowMainPage();
     void ShowSettingsPage();
+    void ShowFolderSettingsPage(FolderProfile profile);
     void ShowDetailPage(FileItemViewModel item, IReadOnlyList<FileItemViewModel> siblings);
     Task<string?> PickFolderAsync(string startFolder, CancellationToken cancellationToken);
 

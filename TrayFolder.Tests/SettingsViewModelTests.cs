@@ -6,12 +6,19 @@ namespace TrayFolder.Tests;
 [TestClass]
 public sealed class SettingsViewModelTests
 {
-    private static SettingsViewModel Create(TestStartup startup, TestErrors? errors = null, TestFolders? folders = null, TestNavigation? navigation = null) =>
-        new(folders ?? new TestFolders(), startup, new TestProfiles().Hotkeys, _ => string.Empty, navigation ?? new TestNavigation(), new TestTextProvider(), errors ?? new TestErrors(), "Test");
-
-    private static async Task<SettingsViewModel> ShowAsync(TestStartup startup, TestErrors? errors = null, TestFolders? folders = null, TestNavigation? navigation = null)
+    private static SettingsViewModel Create(TestStartup startup, TestErrors? errors = null, TestFolders? folders = null,
+        TestNavigation? navigation = null, TestProfiles? profiles = null, TestIcons? icons = null)
     {
-        SettingsViewModel vm = Create(startup, errors, folders, navigation);
+        TestProfiles test = profiles ?? new TestProfiles();
+        TestFolders shared = folders ?? new TestFolders();
+        return new SettingsViewModel(test.Store, _ => shared, startup, test.Hotkeys, test.NameOf, icons ?? new TestIcons(),
+            navigation ?? new TestNavigation(), new TestTextProvider(), errors ?? new TestErrors(), "Test");
+    }
+
+    private static async Task<SettingsViewModel> ShowAsync(TestStartup startup, TestErrors? errors = null, TestFolders? folders = null,
+        TestNavigation? navigation = null, TestProfiles? profiles = null, TestIcons? icons = null)
+    {
+        SettingsViewModel vm = Create(startup, errors, folders, navigation, profiles, icons);
         vm.OnShown();
         await vm.LoadStartupCommand.ExecutionTask!;
         return vm;
@@ -158,29 +165,67 @@ public sealed class SettingsViewModelTests
     }
 
     [TestMethod]
-    public async Task ChooseFolder_Picked_SetsRootAndRefreshes()
+    public async Task OnShown_ListsEveryFolderWithItsIcon()
     {
-        TestFolders folders = new();
-        TestNavigation navigation = new() { PickedFolder = @"C:\Picked" };
-        using SettingsViewModel vm = await ShowAsync(new TestStartup(), folders: folders, navigation: navigation);
+        TestProfiles profiles = new(folders: 2);
+        TestIcons icons = new();
 
-        await vm.ChooseFolderCommand.ExecuteAsync(null);
+        using SettingsViewModel vm = await ShowAsync(new TestStartup(), profiles: profiles, icons: icons);
 
-        Assert.AreEqual(@"C:\Picked", folders.RootPath);
-        Assert.AreEqual(@"C:\Picked", vm.FolderPath);
-        Assert.IsTrue(vm.CanResetFolder);
+        CollectionAssert.AreEqual(profiles.Store.Profiles.ToList(), vm.Folders.Select(f => f.Profile).ToList());
+        Assert.IsTrue(vm.Folders.All(f => ReferenceEquals(f.Image, icons.Image)));
     }
 
     [TestMethod]
-    public async Task ResetFolder_ReturnsToDownloads()
+    public async Task OnShown_IconCannotBeDrawn_StillListsTheFolder()
     {
-        TestFolders folders = new();
-        using SettingsViewModel vm = await ShowAsync(new TestStartup(), folders: folders);
+        TestIcons icons = new();
+        TaskCompletionSource<object?> load = new();
+        icons.PendingLoads.Enqueue(load);
+        TestErrors errors = new();
+        using SettingsViewModel vm = await ShowAsync(new TestStartup(), errors, icons: icons);
 
-        vm.ResetFolderCommand.Execute(null);
+        load.SetException(new IOException("No icon"));
 
-        Assert.AreEqual(folders.DownloadsPath, vm.FolderPath);
-        Assert.IsFalse(vm.CanResetFolder);
+        Assert.AreEqual(1, vm.Folders.Count);
+        Assert.IsFalse(vm.HasError, "A missing picture isn't worth a warning.");
+        Assert.AreEqual(1, errors.Exceptions.Count);
+    }
+
+    [TestMethod]
+    public async Task OpenFolder_ShowsItsSettings()
+    {
+        TestProfiles profiles = new(folders: 1);
+        TestNavigation navigation = new();
+        using SettingsViewModel vm = await ShowAsync(new TestStartup(), navigation: navigation, profiles: profiles);
+
+        vm.Folders[1].OpenCommand.Execute(null);
+
+        Assert.AreSame(profiles.Store.Profiles[1], navigation.FolderSettings.Single());
+    }
+
+    [TestMethod]
+    public async Task AddFolder_Picked_AddsItAndShowsItsSettings()
+    {
+        TestProfiles profiles = new();
+        TestNavigation navigation = new() { PickedFolder = @"C:\Picked" };
+        using SettingsViewModel vm = await ShowAsync(new TestStartup(), navigation: navigation, profiles: profiles);
+
+        await vm.AddFolderCommand.ExecuteAsync(null);
+
+        Assert.AreEqual(@"C:\Picked", profiles.Store.Profiles[1].Path);
+        Assert.AreSame(profiles.Store.Profiles[1], navigation.FolderSettings.Single());
+    }
+
+    [TestMethod]
+    public async Task AddFolder_Canceled_AddsNothing()
+    {
+        TestProfiles profiles = new();
+        using SettingsViewModel vm = await ShowAsync(new TestStartup(), profiles: profiles);
+
+        await vm.AddFolderCommand.ExecuteAsync(null);
+
+        Assert.AreEqual(1, profiles.Store.Profiles.Count);
     }
 
     [TestMethod]

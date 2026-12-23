@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="TrayFolder.Views.FolderSettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:media="using:Microsoft.UI.Xaml.Media"
+    xmlns:viewmodels="using:TrayFolder.ViewModels"
+    xmlns:views="using:TrayFolder.Views"
+    Background="Transparent">
+
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="Back" Invoked="Back_Invoked" />
+        <KeyboardAccelerator
+            Key="Left"
+            Invoked="Back_Invoked"
+            Modifiers="Menu" />
+    </Page.KeyboardAccelerators>
+
+    <Grid Padding="12,10,12,12" RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button
+                x:Name="BackButton"
+                x:Uid="BackButton"
+                AutomationProperties.AutomationId="FolderSettingsBackButton"
+                Command="{x:Bind ViewModel.BackCommand}"
+                Style="{StaticResource FlyoutIconButtonStyle}">
+                <FontIcon FontSize="14" Glyph="&#xE72B;" />
+            </Button>
+            <TextBlock
+                x:Name="FolderNameText"
+                Grid.Column="1"
+                Margin="6,0,0,0"
+                VerticalAlignment="Center"
+                AutomationProperties.HeadingLevel="Level1"
+                Style="{StaticResource BodyStrongTextBlockStyle}"
+                Text="{x:Bind ViewModel.Name, Mode=OneWay}"
+                TextTrimming="CharacterEllipsis" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1">
+            <StackPanel Spacing="4">
+                <InfoBar
+                    x:Uid="ActionError"
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                    Severity="Warning" />
+
+                <Grid Style="{StaticResource SettingsCardStyle}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel>
+                        <TextBlock x:Uid="FolderPathTitle" />
+                        <TextBlock
+                            x:Name="FolderPathText"
+                            IsTextSelectionEnabled="True"
+                            Style="{StaticResource SettingsDescriptionStyle}"
+                            Text="{x:Bind ViewModel.FolderPath, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel
+                        Grid.Row="1"
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <Button
+                            x:Uid="ChangeFolder"
+                            AutomationProperties.AutomationId="ChangeFolderButton"
+                            Command="{x:Bind ViewModel.ChooseFolderCommand}" />
+                        <Button
+                            x:Uid="UseDownloads"
+                            AutomationProperties.AutomationId="ResetFolderButton"
+                            Command="{x:Bind ViewModel.ResetFolderCommand}"
+                            Visibility="{x:Bind ViewModel.CanResetFolder, Mode=OneWay}" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid Style="{StaticResource SettingsCardStyle}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Uid="TrayIconTitle" />
+                            <TextBlock
+                                x:Name="IconDescriptionText"
+                                AutomationProperties.LiveSetting="Polite"
+                                Style="{StaticResource SettingsDescriptionStyle}"
+                                Text="{x:Bind ViewModel.IconDescription, Mode=OneWay}" />
+                        </StackPanel>
+                        <Image
+                            Grid.Column="1"
+                            Width="32"
+                            Height="32"
+                            AutomationProperties.AccessibilityView="Raw"
+                            Source="{x:Bind (media:ImageSource)ViewModel.Image, Mode=OneWay}" />
+                    </Grid>
+                    <GridView
+                        x:Name="ColorSwatches"
+                        x:Uid="IconColors"
+                        Grid.Row="1"
+                        Margin="-6,0"
+                        AutomationProperties.AutomationId="ColorSwatches"
+                        ItemsSource="{x:Bind ViewModel.Colors, Mode=OneWay}"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectedItem="{x:Bind ViewModel.SelectedColor, Mode=TwoWay}"
+                        SelectionMode="Single"
+                        Visibility="{x:Bind ViewModel.CanChooseColor, Mode=OneWay}">
+                        <GridView.ItemContainerStyle>
+                            <Style BasedOn="{StaticResource DefaultGridViewItemStyle}" TargetType="GridViewItem">
+                                <Setter Property="Margin" Value="0,0,2,2" />
+                                <Setter Property="MinHeight" Value="0" />
+                                <Setter Property="MinWidth" Value="0" />
+                            </Style>
+                        </GridView.ItemContainerStyle>
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="viewmodels:IconColorChoice">
+                                <Grid
+                                    Width="30"
+                                    Height="30"
+                                    Background="Transparent"
+                                    ToolTipService.ToolTip="{x:Bind Name, Mode=OneTime}">
+                                    <Ellipse
+                                        Width="20"
+                                        Height="20"
+                                        Fill="{x:Bind views:UiBindings.Brush(Color), Mode=OneTime}" />
+                                </Grid>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                    <StackPanel
+                        Grid.Row="2"
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <Button
+                            x:Name="CustomColorButton"
+                            AutomationProperties.AutomationId="CustomColorButton"
+                            AutomationProperties.LabeledBy="{x:Bind CustomColorLabel, Mode=OneTime}"
+                            Visibility="{x:Bind ViewModel.CanChooseColor, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse
+                                    Width="14"
+                                    Height="14"
+                                    VerticalAlignment="Center"
+                                    Fill="{x:Bind views:UiBindings.Brush(ViewModel.CurrentColor), Mode=OneWay}" />
+                                <TextBlock x:Name="CustomColorLabel" x:Uid="CustomColor" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <!--  Applied once, on closing: every change saves and redraws the tray icon.  -->
+                                <Flyout
+                                    Closed="ColorFlyout_Closed"
+                                    Opening="ColorFlyout_Opening"
+                                    ShouldConstrainToRootBounds="False">
+                                    <ColorPicker
+                                        x:Name="CustomColorPicker"
+                                        IsAlphaEnabled="False"
+                                        IsColorChannelTextInputVisible="False" />
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button
+                            x:Uid="ChooseIcon"
+                            AutomationProperties.AutomationId="ChooseIconButton"
+                            Command="{x:Bind ViewModel.ChooseIconCommand}" />
+                        <Button
+                            x:Uid="UseFolderIcon"
+                            AutomationProperties.AutomationId="UseFolderIconButton"
+                            Command="{x:Bind ViewModel.UseFolderIconCommand}"
+                            Visibility="{x:Bind ViewModel.HasOwnIcon, Mode=OneWay}" />
+                    </StackPanel>
+                </Grid>
+
+                <views:HotkeyRecorder x:Uid="FolderHotkey" ViewModel="{x:Bind ViewModel.Hotkey, Mode=OneTime}" />
+
+                <TextBlock
+                    x:Uid="ViewHeading"
+                    Margin="0,16,0,4"
+                    AutomationProperties.HeadingLevel="Level2"
+                    Style="{StaticResource BodyStrongTextBlockStyle}" />
+
+                <Grid Style="{StaticResource SettingsCardStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Uid="IconSizeTitle" VerticalAlignment="Center" />
+                    <ComboBox
+                        x:Uid="IconSizeBox"
+                        Grid.Column="1"
+                        MinWidth="120"
+                        AutomationProperties.AutomationId="IconSizeBox"
+                        SelectedIndex="{x:Bind ViewModel.IconSizeIndex, Mode=TwoWay}">
+                        <TextBlock x:Uid="SmallIcons" />
+                        <TextBlock x:Uid="MediumIcons" />
+                        <TextBlock x:Uid="LargeIcons" />
+                    </ComboBox>
+                </Grid>
+
+                <Grid Style="{StaticResource SettingsCardStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Uid="ShowDetailsTitle" />
+                        <TextBlock x:Uid="ShowDetailsNote" Style="{StaticResource SettingsDescriptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        x:Uid="ShowDetailsToggle"
+                        Grid.Column="1"
+                        MinWidth="0"
+                        AutomationProperties.AutomationId="ShowDetailsToggle"
+                        IsOn="{x:Bind Options.ShowDetails, Mode=TwoWay}"
+                        OffContent=""
+                        OnContent="" />
+                </Grid>
+
+                <Grid Style="{StaticResource SettingsCardStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Uid="ShowFolderNameTitle" />
+                        <TextBlock x:Uid="ShowFolderNameNote" Style="{StaticResource SettingsDescriptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        x:Uid="ShowFolderNameToggle"
+                        Grid.Column="1"
+                        MinWidth="0"
+                        AutomationProperties.AutomationId="ShowFolderNameToggle"
+                        IsOn="{x:Bind Options.ShowFolderName, Mode=TwoWay}"
+                        OffContent=""
+                        OnContent="" />
+                </Grid>
+
+                <Grid Style="{StaticResource SettingsCardStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Uid="ShowControlsTitle" />
+                        <TextBlock x:Uid="ShowControlsNote" Style="{StaticResource SettingsDescriptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        x:Uid="ShowControlsToggle"
+                        Grid.Column="1"
+                        MinWidth="0"
+                        AutomationProperties.AutomationId="ShowControlsToggle"
+                        IsOn="{x:Bind Options.ShowControls, Mode=TwoWay}"
+                        OffContent=""
+                        OnContent="" />
+                </Grid>
+
+                <TextBlock
+                    x:Uid="ManageHeading"
+                    Margin="0,16,0,4"
+                    AutomationProperties.HeadingLevel="Level2"
+                    Style="{StaticResource BodyStrongTextBlockStyle}" />
+
+                <Grid Style="{StaticResource SettingsCardStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Uid="FolderOrderTitle" />
+                        <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{x:Bind ViewModel.OrderDescription, Mode=OneWay}" />
+                    </StackPanel>
+                    <Button
+                        x:Uid="MakeFirst"
+                        Grid.Column="1"
+                        AutomationProperties.AutomationId="MakeFirstButton"
+                        Command="{x:Bind ViewModel.MakeFirstCommand}" />
+                </Grid>
+
+                <Grid Style="{StaticResource SettingsCardStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Uid="RemoveFolderTitle" />
+                        <TextBlock x:Uid="RemoveFolderNote" Style="{StaticResource SettingsDescriptionStyle}" />
+                    </StackPanel>
+                    <Button
+                        x:Uid="RemoveFolder"
+                        Grid.Column="1"
+                        AutomationProperties.AutomationId="RemoveFolderButton"
+                        Command="{x:Bind ViewModel.RemoveCommand}" />
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

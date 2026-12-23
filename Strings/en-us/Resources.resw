@@ -38,7 +38,7 @@
   <data name="StartupUnavailable" xml:space="preserve"><value>Only available when the app is installed.</value></data>
   <data name="StartupReady" xml:space="preserve"><value>Keep the tray icon ready after you sign in.</value></data>
   <data name="HotkeyOff" xml:space="preserve"><value>Off</value></data>
-  <data name="HotkeyReady" xml:space="preserve"><value>Press {0} anywhere to show or hide the flyout.</value></data>
+  <data name="HotkeyReady" xml:space="preserve"><value>Press {0} anywhere to show or hide the first folder in the list.</value></data>
   <data name="HotkeyInUse" xml:space="preserve"><value>{0} is used by another app. Choose a different shortcut.</value></data>
   <data name="HotkeyOffDescription" xml:space="preserve"><value>No shortcut. Open the flyout from the tray icon.</value></data>
   <data name="HotkeyRecording" xml:space="preserve"><value>Press the new shortcut, or Esc to cancel.</value></data>
@@ -133,4 +133,59 @@
   <data name="UndoDelete.Content" xml:space="preserve"><value>Undo delete</value></data>
   <data name="DismissNotice.AutomationProperties.Name" xml:space="preserve"><value>Dismiss</value></data>
   <data name="RecycleBinDrop.Text" xml:space="preserve"><value>Drop here to delete</value></data>
+  <data name="FolderSettings" xml:space="preserve"><value>Folder settings</value></data>
+  <data name="FoldersHeading.Text" xml:space="preserve"><value>Folders</value></data>
+  <data name="AddFolder.Text" xml:space="preserve"><value>Add folder…</value></data>
+  <data name="FoldersTip.Text" xml:space="preserve"><value>Each folder has its own icon. Windows may put a new icon in the overflow, behind the arrow next to the other icons. Drag it onto the taskbar to keep it in view.</value></data>
+  <data name="TaskbarSettings.Content" xml:space="preserve"><value>Taskbar settings</value></data>
+  <data name="SettingsHeading.Text" xml:space="preserve"><value>Settings</value></data>
+  <data name="GeneralHeading.Text" xml:space="preserve"><value>General</value></data>
+  <data name="BackButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Back</value></data>
+  <data name="BackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Back</value></data>
+  <data name="FolderPathTitle.Text" xml:space="preserve"><value>Show this folder</value></data>
+  <data name="ChangeFolder.Content" xml:space="preserve"><value>Change folder…</value></data>
+  <data name="UseDownloads.Content" xml:space="preserve"><value>Use Downloads</value></data>
+  <data name="TrayIconTitle.Text" xml:space="preserve"><value>Tray icon</value></data>
+  <data name="IconColors.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Icon color</value></data>
+  <data name="CustomColor.Text" xml:space="preserve"><value>Custom color…</value></data>
+  <data name="ChooseIcon.Content" xml:space="preserve"><value>Choose icon…</value></data>
+  <data name="UseFolderIcon.Content" xml:space="preserve"><value>Use folder icon</value></data>
+  <data name="IconAutomatic" xml:space="preserve"><value>Automatic: black or white, to suit the taskbar</value></data>
+  <data name="IconCustomColor" xml:space="preserve"><value>Custom color {0}</value></data>
+  <data name="IconFromFile" xml:space="preserve"><value>From {0}. It keeps its own colors.</value></data>
+  <data name="IconColor_automatic" xml:space="preserve"><value>Automatic</value></data>
+  <data name="IconColor_red" xml:space="preserve"><value>Red</value></data>
+  <data name="IconColor_orange" xml:space="preserve"><value>Orange</value></data>
+  <data name="IconColor_yellow" xml:space="preserve"><value>Yellow</value></data>
+  <data name="IconColor_green" xml:space="preserve"><value>Green</value></data>
+  <data name="IconColor_teal" xml:space="preserve"><value>Teal</value></data>
+  <data name="IconColor_blue" xml:space="preserve"><value>Blue</value></data>
+  <data name="IconColor_indigo" xml:space="preserve"><value>Indigo</value></data>
+  <data name="IconColor_purple" xml:space="preserve"><value>Purple</value></data>
+  <data name="IconColor_pink" xml:space="preserve"><value>Pink</value></data>
+  <data name="IconColor_gray" xml:space="preserve"><value>Gray</value></data>
+  <data name="FolderHotkey.Header" xml:space="preserve"><value>Shortcut</value></data>
+  <data name="ViewHeading.Text" xml:space="preserve"><value>View</value></data>
+  <data name="IconSizeTitle.Text" xml:space="preserve"><value>Icon size</value></data>
+  <data name="IconSizeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Icon size</value></data>
+  <data name="ShowDetailsTitle.Text" xml:space="preserve"><value>Date and size</value></data>
+  <data name="ShowDetailsNote.Text" xml:space="preserve"><value>Under each name in the list.</value></data>
+  <data name="ShowDetailsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Date and size</value></data>
+  <data name="ShowFolderNameTitle.Text" xml:space="preserve"><value>Folder name</value></data>
+  <data name="ShowFolderNameNote.Text" xml:space="preserve"><value>At the top of the flyout, with the menu that switches folders.</value></data>
+  <data name="ShowFolderNameToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Folder name</value></data>
+  <data name="ShowControlsTitle.Text" xml:space="preserve"><value>Buttons, search and item count</value></data>
+  <data name="ShowControlsNote.Text" xml:space="preserve"><value>When off, clicking a file opens it instead of previewing it. Ctrl+F still searches, and settings are in the tray icon's menu.</value></data>
+  <data name="ShowControlsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Buttons, search and item count</value></data>
+  <data name="ManageHeading.Text" xml:space="preserve"><value>Manage</value></data>
+  <data name="FolderOrderTitle.Text" xml:space="preserve"><value>First folder</value></data>
+  <data name="FolderIsFirst" xml:space="preserve"><value>The global shortcut opens this folder, and so does starting the app again.</value></data>
+  <data name="FolderIsNotFirst" xml:space="preserve"><value>The global shortcut opens the first folder in the list, and so does starting the app again.</value></data>
+  <data name="MakeFirst.Content" xml:space="preserve"><value>Make first</value></data>
+  <data name="RemoveFolderTitle.Text" xml:space="preserve"><value>Remove from Tray Folder</value></data>
+  <data name="RemoveFolderNote.Text" xml:space="preserve"><value>Removes the icon and these settings. Your files aren't touched.</value></data>
+  <data name="RemoveFolder.Content" xml:space="preserve"><value>Remove…</value></data>
+  <data name="RemoveFolderConfirm" xml:space="preserve"><value>Remove “{0}” from Tray Folder?</value></data>
+  <data name="RemoveFolderMessage" xml:space="preserve"><value>Its icon and settings go away. The folder and its files stay where they are.</value></data>
+  <data name="RemoveFolderButton" xml:space="preserve"><value>Remove</value></data>
 </root>

@@ -147,3 +147,16 @@ public interface IFilePreview
     /// <summary>Releases the open document and media.</summary>
     void Clear();
 }
+
+/// <summary>Shows and picks tray icons. Images are opaque platform objects (see <see cref="IFileResources"/>).</summary>
+public interface IFolderIcons
+{
+    /// <summary>The taskbar follows the Windows theme, which can differ from the app theme.</summary>
+    bool IsTaskbarLight { get; }
+
+    /// <summary>An ImageSource of the icon as the tray draws it, <paramref name="size"/> in layout pixels; null if nothing could be drawn.</summary>
+    Task<object?> LoadAsync(TrayIconStyle style, uint size, CancellationToken cancellationToken);
+
+    /// <summary>Lets the user pick an icon from a file; null when they cancel.</summary>
+    Task<TrayIconStyle?> PickAsync(TrayIconStyle current);
+}
