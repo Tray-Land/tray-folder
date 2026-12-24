@@ -112,6 +112,7 @@ TrayFolder.Tests/  Unit tests for Core and ViewModels
 A few design choices worth knowing about:
 
 - **Dragging can't await.** Rows resolve their `StorageItem` ahead of time (on thumbnail load, pointer press and selection) so the drag data can be filled in synchronously.
+- **Only rows on or near the screen hold anything.** A row frees its thumbnail and `StorageItem` when it scrolls away and loads them again when it comes back, so a folder of photos costs about the same however far you scroll.
 - **Shell calls stay off the UI thread.** Calling them inside layout callbacks pumps messages and XAML fails fast with a reentrancy error.
 - **The flyout cleans up after itself.** It is hidden on dismiss and closed after a minute hidden. Anything it starts, it stops in `OnHidden` or `Dispose`.
 - **Trim-safe COM.** `ShellThumbnail` avoids `[ComImport]` because trimmed Release builds drop built-in COM marshalling.

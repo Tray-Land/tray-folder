@@ -566,6 +566,33 @@ public sealed class FolderViewModelTests
     }
 
     [TestMethod]
+    public async Task ReleaseRow_NotSelected_FreesTheThumbnailAndStorageItem()
+    {
+        using FolderViewModel vm = await ShowAsync(new TestFolders { Entries = [TestEntries.File("a.png")] });
+        FileItemViewModel row = vm.Items[0];
+        vm.LoadThumbnail(row);
+
+        vm.ReleaseRow(row);
+
+        Assert.IsNull(row.Thumbnail);
+        Assert.IsNull(row.StorageItem);
+    }
+
+    [TestMethod]
+    public async Task ReleaseRow_Selected_StaysReadyToDrag()
+    {
+        using FolderViewModel vm = await ShowAsync(new TestFolders { Entries = [TestEntries.File("a.png")] });
+        FileItemViewModel row = vm.Items[0];
+        vm.LoadThumbnail(row);
+        vm.SelectedItems.Add(row);
+
+        vm.ReleaseRow(row);
+
+        Assert.IsNull(row.Thumbnail);
+        Assert.IsNotNull(row.StorageItem);
+    }
+
+    [TestMethod]
     public async Task OnShown_GetsTheTopRowsReadyToDrag()
     {
         TestResources resources = new();

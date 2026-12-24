@@ -186,6 +186,9 @@ public sealed partial class FolderViewModel : VisibleViewModel
     /// <summary>Loads a row's thumbnail at the size the current view shows it.</summary>
     public void LoadThumbnail(FileItemViewModel item) => _ = item.LoadThumbnailAsync(Layout.ThumbnailSize, VisibleToken);
 
+    /// <summary>A row scrolled away: frees what it holds, but keeps a selected one ready to drag.</summary>
+    public void ReleaseRow(FileItemViewModel item) => item.Release(keepStorageItem: SelectedItems.Contains(item));
+
     /// <summary>Clears the search and puts its row away if it was only up for searching; false when there was nothing to end.</summary>
     public bool EndSearch()
     {

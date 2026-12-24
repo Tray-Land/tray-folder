@@ -14,6 +14,7 @@ This is a tray-only WinUI 3 app built from the `winui-tray-app` skill scaffold o
 ## Tray Folder specifics
 
 - The core interaction is dragging files out of the list. `Services/FileActions.FillDragData` puts StorageItems in the DataPackage (Copy only); rows (`FileItemViewModel`) resolve their StorageItem ahead of time (thumbnail load, pointer press, selection) because drag events cannot await.
+- A row holds its thumbnail and StorageItem only while the list has a container for it: `FlyoutPage` calls `FolderViewModel.ReleaseRow` when the container is recycled (a selected row keeps its StorageItem, since a drag can take it along from off screen). Load for a row only if it is still in `_realizedItems`, or a fast scroll leaves it loaded for good.
 - Sort/filter/group logic is pure and lives in `Core/` (`FolderViewPolicy`, `FileKinds`), covered by `TrayFolder.Tests` (`dotnet test TrayFolder.Tests`).
 - Each folder is a `FolderProfile` (id, path, icon, shortcut, view options) in `FolderProfileStore`. The id is also the tray icon's id, by which Windows remembers where the user put the icon: folder 1 keeps the id from when there was one icon, and ids are never reused. The first profile is what the global shortcut and a second launch open. The last one can't be removed, because a tray menu is the only way out of the app.
 - Profiles and their `FolderViewOptions` outlive the flyouts. A ViewModel that subscribes to one must unsubscribe in `Dispose`, and a page that binds to one must call `Bindings.StopTracking()`, or the closed flyout stays in memory.

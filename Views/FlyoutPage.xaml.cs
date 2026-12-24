@@ -484,6 +484,7 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         if (args.InRecycleQueue)
         {
             _realizedItems.Remove(item);
+            ViewModel.ReleaseRow(item);
             return;
         }
 
@@ -511,7 +512,14 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
     }
 
     private void QueueThumbnail(FileItemViewModel item) =>
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => ViewModel.LoadThumbnail(item));
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            // A fast scroll can take the row away before its turn; loading it then would keep it in memory.
+            if (_realizedItems.Contains(item))
+            {
+                ViewModel.LoadThumbnail(item);
+            }
+        });
 
     // The row menu is built fresh for each right-click. A single MenuFlyout shared by every row
     // (via ContextFlyout) could come back with no items after the page had been swapped out.
