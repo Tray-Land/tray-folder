@@ -22,7 +22,7 @@ Tray Folder is a small, tray-only WinUI 3 app for Windows 10 and 11. It has no m
 - **Built-in preview.** Open a file's detail page to see an image, SVG, text file, audio or video clip, or PDF, along with its file info, without leaving the flyout. Large files fall back to info only, so a huge log or a 200 MP photo never stalls the flyout.
 - **Context menu.** Preview, Open, Open with…, Copy, Copy as path and Show in File Explorer.
 - **Any folder, and several of them.** Point it at Downloads, a screenshots folder, a project's output folder or anywhere else. Add more folders in settings and each gets its own tray icon and flyout. Recent folders are remembered. A tray icon's tooltip shows which folder it opens.
-- **Icons you can tell apart.** Give a folder's icon one of ten colors or your own, or pick an icon from an `.ico`, `.exe` or `.dll` file.
+- **Icons you can tell apart.** Choose from 22 icons, such as a camera, a music note or a calendar, in one of ten colors or your own. Or pick any icon from an `.ico`, `.exe` or `.dll` file.
 - **As simple as you like.** Choose small, medium or large icons, and hide the date and size, the folder name, or all the buttons and the search box. With the buttons hidden, clicking a file opens it instead of previewing it. Each folder keeps its own choices.
 - **Folders as menus** (optional). Clicking a folder shows what is in it as a menu beside the list, with a submenu for each folder inside.
 - **Shortcuts.** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> shows or hides the first folder from anywhere. Change it or turn it off in settings, and give any folder a shortcut of its own.
@@ -104,7 +104,7 @@ Use `-SkipRelease` to build and sign only, or `-SkipRelease -NoSign` to check th
 App.xaml.cs        One flyout per folder, tray menu, single instance, and the only exit path (no main window)
 Views/             TrayFlyoutWindow hosts FlyoutPage (list), DetailPage (preview + info), SettingsPage and FolderSettingsPage
 ViewModels/        State and behavior of each page and row, with the MVVM Toolkit; no WinRT types
-Core/              Pure logic: folder profiles, FolderViewPolicy (sort/filter/group), shortcuts, icon colors, layout, service interfaces
+Core/              Pure logic: folder profiles, FolderViewPolicy (sort/filter/group), shortcuts, icon colors and shapes, layout, service interfaces
 Services/          Tray icons and their drawing, folder reading and watching, previews, drag data, shell thumbnails, settings (JSON), startup, placement
 TrayFolder.Tests/  Unit tests for Core and ViewModels
 ```

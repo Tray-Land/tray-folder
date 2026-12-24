@@ -21,8 +21,8 @@ internal static class IconImages
     public static int TraySize => PInvoke.GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXSMICON, PInvoke.GetDpiForSystem());
 
     /// <summary>
-    /// The user's own icon if it can be read, otherwise the app's glyph in the folder's color. A file
-    /// that is gone for now, on an unplugged drive for example, comes back by itself the next time.
+    /// The user's own icon if it can be read, otherwise the folder's shape in its color. A file that is
+    /// gone for now, on an unplugged drive for example, comes back by itself the next time.
     /// </summary>
     public static IconPixels? Render(TrayIconStyle style, bool lightTaskbar, int size)
     {
@@ -31,7 +31,8 @@ internal static class IconImages
             return custom;
         }
 
-        IconPixels? glyph = Read(AppGlyph, 0, size);
+        IconPixels? glyph = IconGlyphs.Find(style.Glyph) is { } shape ? FontGlyphs.Render(shape.Symbol, size) : null;
+        glyph ??= Read(AppGlyph, 0, size);
         if (glyph is not null)
         {
             IconColors.Tint(glyph.Data, IconColors.Resolve(style.Color, lightTaskbar));

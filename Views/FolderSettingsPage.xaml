@@ -8,6 +8,18 @@
     xmlns:views="using:TrayFolder.Views"
     Background="Transparent">
 
+    <Page.Resources>
+        <!--  The small squares that pick an icon's color and shape.  -->
+        <Style
+            x:Key="IconOptionStyle"
+            BasedOn="{StaticResource DefaultGridViewItemStyle}"
+            TargetType="GridViewItem">
+            <Setter Property="Margin" Value="0,0,2,2" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+        </Style>
+    </Page.Resources>
+
     <Page.KeyboardAccelerators>
         <KeyboardAccelerator Key="Back" Invoked="Back_Invoked" />
         <KeyboardAccelerator
@@ -89,6 +101,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
@@ -116,18 +129,12 @@
                         Grid.Row="1"
                         Margin="-6,0"
                         AutomationProperties.AutomationId="ColorSwatches"
+                        ItemContainerStyle="{StaticResource IconOptionStyle}"
                         ItemsSource="{x:Bind ViewModel.Colors, Mode=OneWay}"
                         ScrollViewer.VerticalScrollMode="Disabled"
                         SelectedItem="{x:Bind ViewModel.SelectedColor, Mode=TwoWay}"
                         SelectionMode="Single"
                         Visibility="{x:Bind ViewModel.CanChooseColor, Mode=OneWay}">
-                        <GridView.ItemContainerStyle>
-                            <Style BasedOn="{StaticResource DefaultGridViewItemStyle}" TargetType="GridViewItem">
-                                <Setter Property="Margin" Value="0,0,2,2" />
-                                <Setter Property="MinHeight" Value="0" />
-                                <Setter Property="MinWidth" Value="0" />
-                            </Style>
-                        </GridView.ItemContainerStyle>
                         <GridView.ItemTemplate>
                             <DataTemplate x:DataType="viewmodels:IconColorChoice">
                                 <Grid
@@ -143,8 +150,35 @@
                             </DataTemplate>
                         </GridView.ItemTemplate>
                     </GridView>
-                    <StackPanel
+                    <GridView
+                        x:Name="GlyphChoices"
+                        x:Uid="IconGlyphs"
                         Grid.Row="2"
+                        Margin="-6,0"
+                        AutomationProperties.AutomationId="GlyphChoices"
+                        ItemContainerStyle="{StaticResource IconOptionStyle}"
+                        ItemsSource="{x:Bind ViewModel.Glyphs, Mode=OneTime}"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectedItem="{x:Bind ViewModel.SelectedGlyph, Mode=TwoWay}"
+                        SelectionMode="Single">
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="viewmodels:IconGlyphChoice">
+                                <Grid
+                                    Width="28"
+                                    Height="28"
+                                    Background="Transparent"
+                                    ToolTipService.ToolTip="{x:Bind Name, Mode=OneTime}">
+                                    <Image
+                                        Width="20"
+                                        Height="20"
+                                        AutomationProperties.AccessibilityView="Raw"
+                                        Source="{x:Bind (media:ImageSource)Image, Mode=OneWay}" />
+                                </Grid>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                    <StackPanel
+                        Grid.Row="3"
                         Orientation="Horizontal"
                         Spacing="8">
                         <Button
@@ -177,11 +211,6 @@
                             x:Uid="ChooseIcon"
                             AutomationProperties.AutomationId="ChooseIconButton"
                             Command="{x:Bind ViewModel.ChooseIconCommand}" />
-                        <Button
-                            x:Uid="UseFolderIcon"
-                            AutomationProperties.AutomationId="UseFolderIconButton"
-                            Command="{x:Bind ViewModel.UseFolderIconCommand}"
-                            Visibility="{x:Bind ViewModel.HasOwnIcon, Mode=OneWay}" />
                     </StackPanel>
                 </Grid>
 

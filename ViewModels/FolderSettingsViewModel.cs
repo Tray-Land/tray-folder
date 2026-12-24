@@ -12,10 +12,26 @@ public sealed record IconColorChoice(string? Id, string Name, uint Color)
     public override string ToString() => Name;
 }
 
+/// <summary>A shape the user can click. <paramref name="id"/> is null for the app's own folder.</summary>
+public sealed partial class IconGlyphChoice(string? id, string name) : ObservableObject
+{
+    public string? Id { get; } = id;
+
+    public string Name { get; } = name;
+
+    /// <summary>An ImageSource of the shape; see <see cref="IFolderIcons"/>.</summary>
+    [ObservableProperty]
+    public partial object? Image { get; set; }
+
+    /// <summary>What a screen reader calls the shape.</summary>
+    public override string ToString() => Name;
+}
+
 /// <summary>Everything that belongs to one folder: where it points, its icon, its shortcut and how it looks.</summary>
 public sealed partial class FolderSettingsViewModel : VisibleViewModel
 {
     private const uint PreviewSize = 32;
+    private const uint GlyphSize = 20;
 
     private readonly FolderProfile _profile;
     private readonly FolderProfileStore _profiles;
@@ -34,6 +50,9 @@ public sealed partial class FolderSettingsViewModel : VisibleViewModel
         _icons = icons;
         _navigation = navigation;
         Hotkey = new HotkeyRecorderViewModel(hotkeys, profile.Id, text, nameOfFolder);
+        List<IconGlyphChoice> glyphs = [new(null, text.Get("IconGlyph_folder"))];
+        glyphs.AddRange(IconGlyphs.Presets.Select(p => new IconGlyphChoice(p.Id, text.Get($"IconGlyph_{p.Id}"))));
+        Glyphs = glyphs;
     }
 
     public HotkeyRecorderViewModel Hotkey { get; }
@@ -63,6 +82,12 @@ public sealed partial class FolderSettingsViewModel : VisibleViewModel
     /// <summary>The swatch in use; null while the folder has a custom color.</summary>
     [ObservableProperty]
     public partial IconColorChoice? SelectedColor { get; set; }
+
+    public IReadOnlyList<IconGlyphChoice> Glyphs { get; }
+
+    /// <summary>The shape in use; null while the folder has an icon from a file.</summary>
+    [ObservableProperty]
+    public partial IconGlyphChoice? SelectedGlyph { get; set; }
 
     /// <summary>What the custom color button shows, and where its picker starts. 0xAARRGGBB.</summary>
     [ObservableProperty]
@@ -111,6 +136,11 @@ public sealed partial class FolderSettingsViewModel : VisibleViewModel
         Colors = colors;
         RefreshFolder();
         RefreshIcon();
+        foreach (IconGlyphChoice glyph in Glyphs)
+        {
+            _ = LoadGlyphAsync(glyph, VisibleToken);
+        }
+
         RefreshOrder();
         Hotkey.Refresh();
         OnPropertyChanged(nameof(IconSizeIndex));
@@ -126,6 +156,15 @@ public sealed partial class FolderSettingsViewModel : VisibleViewModel
         if (value is not null && !_isShowingIcon)
         {
             SetIcon(_profile.Icon with { Color = value.Id });
+        }
+    }
+
+    // As for the color. A shape takes the place of an icon from a file, and the folder's color comes back.
+    partial void OnSelectedGlyphChanged(IconGlyphChoice? value)
+    {
+        if (value is not null && !_isShowingIcon)
+        {
+            SetIcon(new TrayIconStyle(_profile.Icon.Color, Glyph: value.Id));
         }
     }
 
@@ -159,9 +198,6 @@ public sealed partial class FolderSettingsViewModel : VisibleViewModel
             SetIcon(picked);
         }
     });
-
-    [RelayCommand]
-    private void UseFolderIcon() => SetIcon(new TrayIconStyle(_profile.Icon.Color));
 
     [RelayCommand(CanExecute = nameof(CanMakeFirst))]
     private void MakeFirst()
@@ -205,15 +241,19 @@ public sealed partial class FolderSettingsViewModel : VisibleViewModel
         CurrentColor = IconColors.Resolve(icon.Color, _icons.IsTaskbarLight);
         HasOwnIcon = icon.File is not null;
 
-        // Settings from a newer version may name a color this one doesn't have; it draws as automatic.
+        // Settings from a newer version may name a color or shape this one doesn't have. It draws as
+        // automatic, or as the app's own folder.
         bool isCustom = IconColors.TryParseCustom(icon.Color, out _);
         _isShowingIcon = true;
         SelectedColor = isCustom ? null : Colors.FirstOrDefault(c => c.Id == icon.Color) ?? Colors[0];
+        SelectedGlyph = HasOwnIcon ? null : Glyphs.FirstOrDefault(g => g.Id == icon.Glyph) ?? Glyphs[0];
         _isShowingIcon = false;
-        IconDescription = icon.File is { } file ? Text.Format("IconFromFile", Path.GetFileName(file))
-            : isCustom ? Text.Format("IconCustomColor", icon.Color)
+        string color = isCustom ? Text.Format("IconCustomColor", icon.Color)
             : icon.Color is null ? Text.Get("IconAutomatic")
             : SelectedColor!.Name;
+        IconDescription = icon.File is { } file
+            ? Text.Format("IconFromFile", Path.GetFileName(file))
+            : Text.Format("IconGlyphAndColor", SelectedGlyph!.Name, color);
         _ = LoadImageAsync(icon);
     }
 
@@ -230,6 +270,20 @@ public sealed partial class FolderSettingsViewModel : VisibleViewModel
         catch (Exception ex)
         {
             Errors.Report("Load icon preview", ex); // the description still says which icon it is
+        }
+    }
+
+    // In black or white rather than the folder's color, so the shapes are easy to compare.
+    private async Task LoadGlyphAsync(IconGlyphChoice glyph, CancellationToken token)
+    {
+        try
+        {
+            glyph.Image = await _icons.LoadAsync(new TrayIconStyle(Glyph: glyph.Id), GlyphSize, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Errors.Report("Load icon shape", ex); // it still has a name and can be chosen
         }
     }
 

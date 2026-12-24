@@ -5,10 +5,11 @@ namespace TrayFolder.Core;
 
 /// <summary>
 /// How a folder's tray icon looks. <paramref name="Color"/> is null for black or white to suit the
-/// taskbar, or the text of an icon color. A <paramref name="File"/> replaces the app's own glyph with
-/// icon <paramref name="Index"/> of an .ico, .exe or .dll (negative: a resource id).
+/// taskbar, or the text of an icon color. <paramref name="Glyph"/> is the shape that gets the color:
+/// null for the app's own folder, or the id of an icon glyph. A <paramref name="File"/> replaces both
+/// with icon <paramref name="Index"/> of an .ico, .exe or .dll (negative: a resource id).
 /// </summary>
-public sealed record TrayIconStyle(string? Color = null, string? File = null, int Index = 0);
+public sealed record TrayIconStyle(string? Color = null, string? File = null, int Index = 0, string? Glyph = null);
 
 /// <summary>One folder with a tray icon of its own: where it points, how it looks, and its shortcut.</summary>
 public sealed partial class FolderProfile : ObservableObject

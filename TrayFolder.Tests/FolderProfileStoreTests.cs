@@ -92,6 +92,28 @@ public sealed class FolderProfileStoreTests
     }
 
     [TestMethod]
+    public void Constructor_IconShape_ReadsBack()
+    {
+        TestProfileStorage storage = new();
+        new FolderProfileStore(storage, new TestErrors()).First.Icon = new TrayIconStyle("blue", Glyph: "camera");
+
+        FolderProfile folder = new FolderProfileStore(storage, new TestErrors()).First;
+
+        Assert.AreEqual(new TrayIconStyle("blue", Glyph: "camera"), folder.Icon);
+    }
+
+    [TestMethod]
+    public void Constructor_IconSavedBeforeThereWereShapes_KeepsItsLook()
+    {
+        TestProfileStorage storage = new() { Order = [5] };
+        storage.Saved[5] = """{"Id":5,"Path":"C:\\five","Icon":{"Color":"blue","File":null,"Index":0}}""";
+
+        FolderProfile folder = new FolderProfileStore(storage, new TestErrors()).First;
+
+        Assert.AreEqual(new TrayIconStyle("blue"), folder.Icon);
+    }
+
+    [TestMethod]
     public void Add_AfterRemovingTheNewest_DoesNotReuseItsId()
     {
         TestProfileStorage storage = new();

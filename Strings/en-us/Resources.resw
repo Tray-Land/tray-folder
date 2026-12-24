@@ -151,9 +151,10 @@
   <data name="TrayIconTitle.Text" xml:space="preserve"><value>Tray icon</value></data>
   <data name="IconColors.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Icon color</value></data>
   <data name="CustomColor.Text" xml:space="preserve"><value>Custom color…</value></data>
-  <data name="ChooseIcon.Content" xml:space="preserve"><value>Choose icon…</value></data>
-  <data name="UseFolderIcon.Content" xml:space="preserve"><value>Use folder icon</value></data>
-  <data name="IconAutomatic" xml:space="preserve"><value>Automatic: black or white, to suit the taskbar</value></data>
+  <data name="IconGlyphs.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Icon</value></data>
+  <data name="ChooseIcon.Content" xml:space="preserve"><value>Pick any icon…</value></data>
+  <data name="IconGlyphAndColor" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="IconAutomatic" xml:space="preserve"><value>Black or white, to suit the taskbar</value></data>
   <data name="IconCustomColor" xml:space="preserve"><value>Custom color {0}</value></data>
   <data name="IconFromFile" xml:space="preserve"><value>From {0}. It keeps its own colors.</value></data>
   <data name="IconColor_automatic" xml:space="preserve"><value>Automatic</value></data>
@@ -167,6 +168,28 @@
   <data name="IconColor_purple" xml:space="preserve"><value>Purple</value></data>
   <data name="IconColor_pink" xml:space="preserve"><value>Pink</value></data>
   <data name="IconColor_gray" xml:space="preserve"><value>Gray</value></data>
+  <data name="IconGlyph_folder" xml:space="preserve"><value>Folder</value></data>
+  <data name="IconGlyph_document" xml:space="preserve"><value>Document</value></data>
+  <data name="IconGlyph_picture" xml:space="preserve"><value>Pictures</value></data>
+  <data name="IconGlyph_camera" xml:space="preserve"><value>Camera</value></data>
+  <data name="IconGlyph_video" xml:space="preserve"><value>Video</value></data>
+  <data name="IconGlyph_music" xml:space="preserve"><value>Music</value></data>
+  <data name="IconGlyph_download" xml:space="preserve"><value>Download</value></data>
+  <data name="IconGlyph_desktop" xml:space="preserve"><value>Desktop</value></data>
+  <data name="IconGlyph_home" xml:space="preserve"><value>Home</value></data>
+  <data name="IconGlyph_star" xml:space="preserve"><value>Star</value></data>
+  <data name="IconGlyph_heart" xml:space="preserve"><value>Heart</value></data>
+  <data name="IconGlyph_work" xml:space="preserve"><value>Work</value></data>
+  <data name="IconGlyph_school" xml:space="preserve"><value>School</value></data>
+  <data name="IconGlyph_books" xml:space="preserve"><value>Books</value></data>
+  <data name="IconGlyph_code" xml:space="preserve"><value>Code</value></data>
+  <data name="IconGlyph_art" xml:space="preserve"><value>Art</value></data>
+  <data name="IconGlyph_games" xml:space="preserve"><value>Games</value></data>
+  <data name="IconGlyph_mail" xml:space="preserve"><value>Mail</value></data>
+  <data name="IconGlyph_calendar" xml:space="preserve"><value>Calendar</value></data>
+  <data name="IconGlyph_tag" xml:space="preserve"><value>Tag</value></data>
+  <data name="IconGlyph_cloud" xml:space="preserve"><value>Cloud</value></data>
+  <data name="IconGlyph_lock" xml:space="preserve"><value>Lock</value></data>
   <data name="FolderHotkey.Header" xml:space="preserve"><value>Shortcut</value></data>
   <data name="ViewHeading.Text" xml:space="preserve"><value>View</value></data>
   <data name="IconSizeTitle.Text" xml:space="preserve"><value>Icon size</value></data>

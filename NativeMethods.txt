@@ -39,3 +39,10 @@ GetIconInfo
 GetSystemMetricsForDpi
 SHDefExtractIcon
 PickIconDlg
+CreateCompatibleDC
+CreateFontIndirect
+DeleteDC
+DeleteObject
+GetGlyphIndices
+GetGlyphOutline
+SelectObject

@@ -55,7 +55,70 @@ public sealed class FolderSettingsViewModelTests
 
         Assert.AreEqual(writes, _test.Storage.Writes);
         Assert.AreEqual("Automatic", vm.SelectedColor!.Name);
+        Assert.AreEqual("Folder", vm.SelectedGlyph!.Name);
         Assert.IsNotNull(vm.Image);
+    }
+
+    [TestMethod]
+    public void OnShown_DrawsEveryShape()
+    {
+        using FolderSettingsViewModel vm = Show(Second);
+
+        Assert.AreEqual(IconGlyphs.Presets.Count + 1, vm.Glyphs.Count);
+        Assert.IsTrue(vm.Glyphs.All(g => ReferenceEquals(g.Image, _icons.Image)));
+        CollectionAssert.IsSubsetOf(IconGlyphs.Presets.Select(p => p.Id).ToList(), _icons.Loads.Select(l => l.Glyph).ToList());
+    }
+
+    [TestMethod]
+    public void OnShown_ShapeCannotBeDrawn_CanStillBeChosen()
+    {
+        _icons.PendingLoads.Enqueue(new TaskCompletionSource<object?>()); // the preview
+        TaskCompletionSource<object?> folder = new();
+        _icons.PendingLoads.Enqueue(folder);
+        using FolderSettingsViewModel vm = Show(Second);
+
+        folder.SetException(new IOException("No icon"));
+
+        Assert.IsNull(vm.Glyphs[0].Image);
+        Assert.AreEqual(IconGlyphs.Presets.Count + 1, vm.Glyphs.Count);
+        Assert.IsFalse(vm.HasError, "A missing picture isn't worth a warning.");
+        Assert.AreEqual(1, _errors.Exceptions.Count);
+    }
+
+    [TestMethod]
+    public void SelectedGlyph_Preset_SavesItInTheFoldersColor()
+    {
+        Second.Icon = new TrayIconStyle("blue");
+        using FolderSettingsViewModel vm = Show(Second);
+
+        vm.SelectedGlyph = vm.Glyphs.Single(g => g.Id == "camera");
+
+        Assert.AreEqual(new TrayIconStyle("blue", Glyph: "camera"), Second.Icon);
+        Assert.AreEqual("Camera · Blue", vm.IconDescription);
+        Assert.AreEqual(Second.Icon, _icons.Loads[^1]);
+    }
+
+    [TestMethod]
+    public void SelectedColor_WithAShape_KeepsTheShape()
+    {
+        Second.Icon = new TrayIconStyle(Glyph: "camera");
+        using FolderSettingsViewModel vm = Show(Second);
+
+        vm.SelectedColor = vm.Colors.Single(c => c.Id == "red");
+
+        Assert.AreEqual(new TrayIconStyle("red", Glyph: "camera"), Second.Icon);
+        Assert.AreEqual("camera", vm.SelectedGlyph!.Id);
+    }
+
+    [TestMethod]
+    public void OnShown_ShapeFromANewerVersion_LooksLikeTheFolderButIsKept()
+    {
+        Second.Icon = new TrayIconStyle(Glyph: "submarine");
+
+        using FolderSettingsViewModel vm = Show(Second);
+
+        Assert.AreEqual("Folder", vm.SelectedGlyph!.Name);
+        Assert.AreEqual("submarine", Second.Icon.Glyph);
     }
 
     [TestMethod]
@@ -66,7 +129,7 @@ public sealed class FolderSettingsViewModelTests
         vm.SelectedColor = vm.Colors.Single(c => c.Id == "blue");
 
         Assert.AreEqual("blue", Second.Icon.Color);
-        Assert.AreEqual("Blue", vm.IconDescription);
+        Assert.AreEqual("Folder · Blue", vm.IconDescription);
         Assert.AreEqual(new TrayIconStyle("blue"), _icons.Loads[^1]);
     }
 
@@ -90,7 +153,7 @@ public sealed class FolderSettingsViewModelTests
         Assert.AreEqual("#12AB0F", Second.Icon.Color);
         Assert.IsNull(vm.SelectedColor);
         Assert.AreEqual(0xFF12AB0F, vm.CurrentColor);
-        Assert.AreEqual("Custom color #12AB0F", vm.IconDescription);
+        Assert.AreEqual("Folder · Custom color #12AB0F", vm.IconDescription);
     }
 
     [TestMethod]
@@ -115,6 +178,7 @@ public sealed class FolderSettingsViewModelTests
         Assert.AreEqual(_icons.Picked, Second.Icon);
         Assert.IsTrue(vm.HasOwnIcon);
         Assert.IsFalse(vm.CanChooseColor);
+        Assert.IsNull(vm.SelectedGlyph);
         StringAssert.Contains(vm.IconDescription, "star.ico");
         Assert.AreEqual((1, 1), (_navigation.KeepOpenCount, _navigation.KeepOpenReleased));
     }
@@ -133,16 +197,16 @@ public sealed class FolderSettingsViewModelTests
     }
 
     [TestMethod]
-    public void UseFolderIcon_KeepsTheColor()
+    public void SelectedGlyph_InPlaceOfAnIconFromAFile_BringsTheColorBack()
     {
         Second.Icon = new TrayIconStyle("red", @"C:\icons\star.ico", 2);
         using FolderSettingsViewModel vm = Show(Second);
 
-        vm.UseFolderIconCommand.Execute(null);
+        vm.SelectedGlyph = vm.Glyphs[0];
 
         Assert.AreEqual(new TrayIconStyle("red"), Second.Icon);
         Assert.IsTrue(vm.CanChooseColor);
-        Assert.AreEqual("Red", vm.IconDescription);
+        Assert.AreEqual("Folder · Red", vm.IconDescription);
     }
 
     [TestMethod]
