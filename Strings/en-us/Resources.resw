@@ -136,9 +136,10 @@
   <data name="DismissNotice.AutomationProperties.Name" xml:space="preserve"><value>Dismiss</value></data>
   <data name="RecycleBinDrop.Text" xml:space="preserve"><value>Drop here to delete</value></data>
   <data name="FolderSettings" xml:space="preserve"><value>Folder settings</value></data>
-  <data name="FoldersHeading.Text" xml:space="preserve"><value>Folders</value></data>
-  <data name="AddFolder.Text" xml:space="preserve"><value>Add folder…</value></data>
-  <data name="FoldersTip.Text" xml:space="preserve"><value>Each folder has its own icon. Windows may put a new icon in the overflow, behind the arrow next to the other icons. Drag it onto the taskbar to keep it in view.</value></data>
+  <data name="FoldersHeading.Text" xml:space="preserve"><value>Folders in the system tray</value></data>
+  <data name="FoldersNote.Text" xml:space="preserve"><value>Each folder has its own icon in the system tray, near the clock. Click an icon to see what's in its folder.</value></data>
+  <data name="AddFolder.Text" xml:space="preserve"><value>Add a folder icon to the system tray…</value></data>
+  <data name="FoldersTip.Text" xml:space="preserve"><value>Windows may put a new icon in the overflow, behind the arrow next to the other icons. Drag it onto the taskbar to keep it in view.</value></data>
   <data name="TaskbarSettings.Content" xml:space="preserve"><value>Taskbar settings</value></data>
   <data name="SettingsHeading.Text" xml:space="preserve"><value>Settings</value></data>
   <data name="GeneralHeading.Text" xml:space="preserve"><value>General</value></data>

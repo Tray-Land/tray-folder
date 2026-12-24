@@ -51,7 +51,7 @@ Requires Windows 10 (2004) or later, or Windows 11.
 
 ## Several folders
 
-Open settings (the gear in the flyout, or **Settings** in a tray icon's menu) and choose **Add folder…**. Each folder in the list has settings of its own: which folder it shows, its icon, its shortcut and how its list looks. You can also put it first or remove it. Removing a folder only removes its icon and settings, never your files.
+Open settings (the gear in the flyout, or **Settings** in a tray icon's menu) and choose **Add a folder icon to the system tray…**. Each folder in the list has settings of its own: which folder it shows, its icon, its shortcut and how its list looks. You can also put it first or remove it. Removing a folder only removes its icon and settings, never your files.
 
 Windows may put a new icon in the overflow, behind the arrow next to the other icons. Drag it onto the taskbar to keep it in view; apps can't do that for you.
 

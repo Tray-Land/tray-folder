@@ -54,9 +54,13 @@
                     Severity="Warning" />
                 <TextBlock
                     x:Uid="FoldersHeading"
-                    Margin="0,4,0,4"
+                    Margin="0,4,0,0"
                     AutomationProperties.HeadingLevel="Level2"
                     Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                    x:Uid="FoldersNote"
+                    Margin="0,0,0,4"
+                    Style="{StaticResource SettingsDescriptionStyle}" />
 
                 <ItemsControl
                     x:Name="FolderList"

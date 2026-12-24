@@ -218,6 +218,21 @@ public sealed class SettingsViewModelTests
     }
 
     [TestMethod]
+    public async Task AddFolder_Picked_KeepsTheFlyoutOpenWhileTheIconIsAdded()
+    {
+        TestProfiles profiles = new();
+        TestNavigation navigation = new() { PickedFolder = @"C:\Picked" };
+        (int Held, int Released) duringAdd = default;
+        profiles.Store.Changed += (_, _) => duringAdd = (navigation.KeepOpenCount, navigation.KeepOpenReleased);
+        using SettingsViewModel vm = await ShowAsync(new TestStartup(), navigation: navigation, profiles: profiles);
+
+        await vm.AddFolderCommand.ExecuteAsync(null);
+
+        Assert.AreEqual((1, 0), duringAdd, "The new tray icon takes focus from the flyout.");
+        Assert.AreEqual((1, 1), (navigation.KeepOpenCount, navigation.KeepOpenReleased));
+    }
+
+    [TestMethod]
     public async Task AddFolder_Canceled_AddsNothing()
     {
         TestProfiles profiles = new();

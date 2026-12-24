@@ -94,6 +94,8 @@ public sealed partial class SettingsViewModel : VisibleViewModel
         token.ThrowIfCancellationRequested();
         if (path is not null)
         {
+            // A new tray icon brings a hidden window that takes focus, which would dismiss the flyout.
+            using IDisposable open = _navigation.KeepOpen();
             _navigation.ShowFolderSettingsPage(_profiles.Add(path));
         }
     });
