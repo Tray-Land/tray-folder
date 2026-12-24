@@ -110,7 +110,7 @@ public sealed class FolderViewModelDeleteTests
     private static async Task<FolderViewModel> ShowAsync(
         TestFolders folders, TestDeleter deleter, TestNavigation navigation, FakeTimeProvider? time = null)
     {
-        FolderViewModel vm = new(folders, new TestFileActions(), deleter, new TestResources(), new TestWatcher(), navigation,
+        FolderViewModel vm = new(folders, new TestFileActions(), deleter, new TestTransfer(), new TestResources(), new TestWatcher(), navigation,
             new TestTextProvider(), time ?? TestTime.Create(), new TestErrors());
         vm.OnShown();
         await vm.RefreshCommand.ExecutionTask!;
@@ -206,7 +206,7 @@ public sealed class FolderViewModelDeleteTests
         TestDeleter deleter = new() { Error = new IOException("in use") };
         TestErrors errors = new();
         TestFolders folders = new() { Entries = [TestEntries.File("a.txt")] };
-        FolderViewModel vm = new(folders, new TestFileActions(), deleter, new TestResources(), new TestWatcher(), new TestNavigation(),
+        FolderViewModel vm = new(folders, new TestFileActions(), deleter, new TestTransfer(), new TestResources(), new TestWatcher(), new TestNavigation(),
             new TestTextProvider(), TestTime.Create(), errors);
         using (vm)
         {

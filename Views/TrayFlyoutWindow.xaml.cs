@@ -15,6 +15,7 @@ using Windows.UI.ViewManagement;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Dwm;
+using Windows.Win32.UI.Input.KeyboardAndMouse;
 using Windows.Win32.UI.WindowsAndMessaging;
 using WinRT.Interop;
 using WinUIEx;
@@ -102,9 +103,10 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
         InitializeComponent();
         _hwnd = (HWND)WindowNative.GetWindowHandle(this);
         _icons = new FolderIcons(() => PopupRoot.XamlRoot?.RasterizationScale ?? 1, () => _hwnd);
-        _page = new FlyoutPage(this, new FolderViewModel(
-            services.Folders(profile), _files, new RecycleBinService(() => _hwnd), _files, new FolderWatcher(DispatcherQueue), this, _text,
-            TimeProvider.System, services.Errors));
+        FileTransfer transfer = new(() => _hwnd, _text);
+        _page = new FlyoutPage(this, transfer, new FolderViewModel(
+            services.Folders(profile), _files, new RecycleBinService(() => _hwnd), transfer, _files, new FolderWatcher(DispatcherQueue),
+            this, _text, TimeProvider.System, services.Errors));
         PageHost.Content = _page;
 
         SystemBackdrop = _backdrop;
@@ -181,7 +183,7 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
         _ = _detailPage.ViewModel.ShowAsync(item, siblings);
     }
 
-    /// <summary>A drag out of the flyout is in progress: don't light-dismiss the drag source mid-drag.</summary>
+    /// <summary>A drag out of the flyout, or over it, is in progress: don't light-dismiss its source or target mid-drag.</summary>
     public void SetDragging(bool isDragging)
     {
         _isDragging = isDragging;
@@ -558,11 +560,24 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     private void HideIfFocusLeftWindow()
     {
         _hideTimer.Stop();
-        if (_isPopupVisible && !ShouldRemainVisible(PInvoke.GetForegroundWindow()))
+        if (!_isPopupVisible || ShouldRemainVisible(PInvoke.GetForegroundWindow()))
         {
-            HidePopup();
+            return;
         }
+
+        if (IsMouseButtonDown())
+        {
+            // The press that took focus away may be the start of a drag onto the flyout. Look again until it's released.
+            _hideTimer.Start();
+            return;
+        }
+
+        HidePopup();
     }
+
+    /// <summary>Either one: with the buttons swapped the right one drags, and Explorer can drag with both.</summary>
+    private static bool IsMouseButtonDown() =>
+        PInvoke.GetAsyncKeyState((int)VIRTUAL_KEY.VK_LBUTTON) < 0 || PInvoke.GetAsyncKeyState((int)VIRTUAL_KEY.VK_RBUTTON) < 0;
 
     private bool ShouldRemainVisible(HWND foreground)
     {

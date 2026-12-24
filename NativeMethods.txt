@@ -31,7 +31,12 @@ SHAppBarMessage
 Shell_NotifyIconGetRect
 SHFileOperation
 SHFILEOPSTRUCTW
+FO_COPY
 FO_DELETE
+FO_MOVE
+GetAsyncKeyState
+GetClipboardSequenceNumber
+VIRTUAL_KEY
 CreateIconFromResourceEx
 DestroyIcon
 GetDpiForSystem

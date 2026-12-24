@@ -254,6 +254,31 @@ internal sealed class TestDeleter : IFileDeleter
     }
 }
 
+internal sealed class TestTransfer : IFileTransfer
+{
+    public ClipboardFiles? Clipboard { get; set; }
+    public List<TransferPlan> Plans { get; } = [];
+    public List<ClipboardFiles> EndedCuts { get; } = [];
+    public bool IsComplete { get; set; } = true;
+    public Exception? Error { get; set; }
+
+    /// <summary>What the transfer does to the folder, for a test that looks at the list afterwards.</summary>
+    public Action? OnRun { get; set; }
+
+    public bool HasClipboardFiles => Clipboard is not null;
+
+    public Task<ClipboardFiles> ReadClipboardAsync(CancellationToken cancellationToken) => Task.FromResult(Clipboard!);
+
+    public Task<bool> RunAsync(TransferPlan plan)
+    {
+        Plans.Add(plan);
+        OnRun?.Invoke();
+        return Error is { } error ? Task.FromException<bool>(error) : Task.FromResult(IsComplete);
+    }
+
+    public void EndCut(ClipboardFiles files) => EndedCuts.Add(files);
+}
+
 internal sealed class TestIcons : IFolderIcons
 {
     public bool IsTaskbarLight { get; set; }

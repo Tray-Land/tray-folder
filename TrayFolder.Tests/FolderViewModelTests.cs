@@ -10,7 +10,7 @@ public sealed class FolderViewModelTests
     private static FolderViewModel Create(TestFolders folders, FakeTimeProvider? time = null, TestErrors? errors = null,
         TestWatcher? watcher = null, TestFileActions? files = null, TestResources? resources = null, TestNavigation? navigation = null,
         TestDeleter? deleter = null) =>
-        new(folders, files ?? new TestFileActions(), deleter ?? new TestDeleter(), resources ?? new TestResources(),
+        new(folders, files ?? new TestFileActions(), deleter ?? new TestDeleter(), new TestTransfer(), resources ?? new TestResources(),
             watcher ?? new TestWatcher(), navigation ?? new TestNavigation(), new TestTextProvider(), time ?? TestTime.Create(),
             errors ?? new TestErrors());
 

@@ -25,6 +25,10 @@
   <data name="CopiedItems" xml:space="preserve"><value>Copied {0} items</value></data>
   <data name="CutItem" xml:space="preserve"><value>Cut 1 item. Paste to move it.</value></data>
   <data name="CutItems" xml:space="preserve"><value>Cut {0} items. Paste to move them.</value></data>
+  <data name="MenuPaste.Text" xml:space="preserve"><value>Paste</value></data>
+  <data name="CopyTo" xml:space="preserve"><value>Copy to {0}</value></data>
+  <data name="NoFilePath" xml:space="preserve"><value>Some of these aren't files on this PC yet. Save or extract them first.</value></data>
+  <data name="TransferFailed" xml:space="preserve"><value>Windows couldn't add these files (error {0}).</value></data>
   <data name="CopiedPath" xml:space="preserve"><value>Copied 1 path</value></data>
   <data name="CopiedPaths" xml:space="preserve"><value>Copied {0} paths</value></data>
   <data name="CutDone" xml:space="preserve"><value>Cut</value></data>

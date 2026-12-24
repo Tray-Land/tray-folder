@@ -13,6 +13,7 @@ Tray Folder is a small, tray-only WinUI 3 app for Windows 10 and 11. It has no m
 ## Features
 
 - **Drag files out.** Drag one or many files from the flyout into Outlook, Teams, Slack, a browser upload box, a Word document or any other drop target. Drags are copy-only, so nothing moves or gets deleted. You can also select files and press <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+- **Drop files in.** Drag files or folders from File Explorer, or from another folder's flyout, onto the list to copy them there, or onto a subfolder to copy them into that. The flyout stays open while you drag. Or paste with <kbd>Ctrl</kbd>+<kbd>V</kbd>: copied files are copied, and cut files move. Windows asks what to do when a name is taken, and what arrived is selected so you can see where it went.
 - **Newest first.** By default the list is sorted by date modified, newest first, and grouped the way Explorer groups Downloads (Today, Yesterday, Earlier this week, and so on).
 - **Delete to the Recycle Bin.** Press <kbd>Delete</kbd> on a focused row, use the row's context menu, or drag files onto the bin that appears at the bottom while you drag. Files go to the Recycle Bin like in Explorer, and an "Undo delete" pill restores them for a few seconds. Before anything is touched, you're asked to confirm a large delete (10 or more items, or 1 GB or more) or one that includes folders, programs or scripts, system files or read-only files. Drags to other apps stay copy-only.
 - **Pin it open.** The pin button keeps the flyout open while you drag several files, one after another.
@@ -20,7 +21,7 @@ Tray Folder is a small, tray-only WinUI 3 app for Windows 10 and 11. It has no m
 - **Search.** Type to filter the folder as you go.
 - **Real thumbnails.** Rows show the same shell thumbnails as Explorer.
 - **Built-in preview.** Open a file's detail page to see an image, SVG, text file, audio or video clip, or PDF, along with its file info, without leaving the flyout. Large files fall back to info only, so a huge log or a 200 MP photo never stalls the flyout.
-- **Context menu.** Preview, Open, Open with…, Copy, Copy as path and Show in File Explorer.
+- **Context menu.** Preview, Open, Open with…, Cut, Copy, Copy as path, Paste, Show in File Explorer and Delete.
 - **Any folder, and several of them.** Point it at Downloads, a screenshots folder, a project's output folder or anywhere else. Add more folders in settings and each gets its own tray icon and flyout. Recent folders are remembered. A tray icon's tooltip shows which folder it opens.
 - **Icons you can tell apart.** Choose from 22 icons, such as a camera, a music note or a calendar, in one of ten colors or your own. Or pick any icon from an `.ico`, `.exe` or `.dll` file.
 - **As simple as you like.** Choose small, medium or large icons, and hide the date and size, the folder name, or all the buttons and the search box. With the buttons hidden, clicking a file opens it instead of previewing it. Each folder keeps its own choices.
@@ -38,7 +39,9 @@ Tray Folder is a small, tray-only WinUI 3 app for Windows 10 and 11. It has no m
 | Right-click the tray icon | Open, Folder settings, Settings, Exit |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> | Show or hide the first folder in the list |
 | Drag a row out of the list | Copy that file into whatever you drop it on |
-| Right-click a row | Preview, Open, Open with…, Copy, Copy as path, Show in File Explorer |
+| Drop files on the list, or on a subfolder in it | Copy them into that folder |
+| <kbd>Ctrl</kbd>+<kbd>V</kbd> | Paste files into the open folder |
+| Right-click a row | Preview, Open, Open with…, Cut, Copy, Copy as path, Paste, Show in File Explorer, Delete |
 | <kbd>Esc</kbd> | Step back: a folder's settings to all settings, detail or settings to the list, then clear the search, then hide the flyout |
 
 ## Install
@@ -105,7 +108,7 @@ App.xaml.cs        One flyout per folder, tray menu, single instance, and the on
 Views/             TrayFlyoutWindow hosts FlyoutPage (list), DetailPage (preview + info), SettingsPage and FolderSettingsPage
 ViewModels/        State and behavior of each page and row, with the MVVM Toolkit; no WinRT types
 Core/              Pure logic: folder profiles, FolderViewPolicy (sort/filter/group), shortcuts, icon colors and shapes, layout, service interfaces
-Services/          Tray icons and their drawing, folder reading and watching, previews, drag data, shell thumbnails, settings (JSON), startup, placement
+Services/          Tray icons and their drawing, folder reading and watching, previews, drag data, copying files in, shell thumbnails, settings (JSON), startup, placement
 TrayFolder.Tests/  Unit tests for Core and ViewModels
 ```
 

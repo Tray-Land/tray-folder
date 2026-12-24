@@ -19,6 +19,7 @@ public sealed partial class FolderViewModel : VisibleViewModel
     private readonly IFolderRepository _folders;
     private readonly IFileActions _files;
     private readonly IFileDeleter _deleter;
+    private readonly IFileTransfer _transfer;
     private readonly IFileResources _resources;
     private readonly IFolderWatcher _watcher;
     private readonly IFlyoutNavigation _navigation;
@@ -32,13 +33,15 @@ public sealed partial class FolderViewModel : VisibleViewModel
     private IReadOnlyList<FileEntry> _entries = [];
     private bool _updatingOptions;
 
-    public FolderViewModel(IFolderRepository folders, IFileActions files, IFileDeleter deleter, IFileResources resources,
-        IFolderWatcher watcher, IFlyoutNavigation navigation, ITextProvider text, TimeProvider time, IErrorReporter errors)
+    public FolderViewModel(IFolderRepository folders, IFileActions files, IFileDeleter deleter, IFileTransfer transfer,
+        IFileResources resources, IFolderWatcher watcher, IFlyoutNavigation navigation, ITextProvider text, TimeProvider time,
+        IErrorReporter errors)
         : base(text, errors)
     {
         _folders = folders;
         _files = files;
         _deleter = deleter;
+        _transfer = transfer;
         _resources = resources;
         _watcher = watcher;
         _navigation = navigation;
@@ -51,6 +54,9 @@ public sealed partial class FolderViewModel : VisibleViewModel
         _watcher.Changed += (_, _) => _ = RefreshCommand.ExecuteAsync(null);
         UpdateHeader();
     }
+
+    /// <summary>Files were pasted or dropped into the folder on show, and <see cref="SelectedItems"/> is now those. The view selects them too.</summary>
+    public event EventHandler? FilesArrived;
 
     public ObservableCollection<FileItemViewModel> SelectedItems { get; } = [];
 
@@ -96,6 +102,8 @@ public sealed partial class FolderViewModel : VisibleViewModel
     private bool CanActivateSelection => SelectedItems.Count == 1;
 
     private bool CanCopySelection => SelectedItems.Count > 0;
+
+    private bool CanPaste => _transfer.HasClipboardFiles;
 
     [ObservableProperty]
     public partial IReadOnlyList<FileItemViewModel> Items { get; private set; } = [];
@@ -220,6 +228,19 @@ public sealed partial class FolderViewModel : VisibleViewModel
         _dragged = [];
         IsDragging = false;
     }
+
+    /// <summary>Says where a drop would go, next to the pointer.</summary>
+    public string DropCaption(string folder) =>
+        Text.Format("CopyTo", FolderPaths.Same(folder, RootPath) ? FolderTitle : FolderPaths.LeafName(folder));
+
+    /// <summary>Copies dropped files into <paramref name="folder"/>: the one on show, or a subfolder they were dropped on.</summary>
+    /// <param name="paths">Still being read, so that the flyout is already held open meanwhile.</param>
+    public Task DropAsync(Task<IReadOnlyList<string>> paths, string folder) => AddFilesAsync(folder, async token =>
+    {
+        TransferPlan plan = TransferPlan.ForDrop(await paths, folder);
+        token.ThrowIfCancellationRequested();
+        await _transfer.RunAsync(plan);
+    });
 
     public override void Dispose()
     {
@@ -473,6 +494,25 @@ public sealed partial class FolderViewModel : VisibleViewModel
     [RelayCommand(CanExecute = nameof(CanCopySelection))]
     private Task CutSelectionAsync() => CutAsync([.. SelectedItems]);
 
+    /// <summary>Copies the clipboard's files into the folder on show, or moves them if they were cut.</summary>
+    [RelayCommand(CanExecute = nameof(CanPaste))]
+    private Task PasteAsync()
+    {
+        string folder = CurrentPath;
+        return AddFilesAsync(folder, async token =>
+        {
+            ClipboardFiles files = await _transfer.ReadClipboardAsync(token);
+            TransferPlan plan = TransferPlan.ForPaste(files, folder);
+            bool isComplete = await _transfer.RunAsync(plan);
+
+            // Cut files pasted where they already are haven't moved, so they can still be pasted elsewhere.
+            if (files.IsCut && isComplete && plan.Sources.Count > 0)
+            {
+                _transfer.EndCut(files);
+            }
+        });
+    }
+
     [RelayCommand]
     private Task CopyTargetPathsAsync() => CopyPathsAsync(Targets);
 
@@ -683,6 +723,47 @@ public sealed partial class FolderViewModel : VisibleViewModel
             token.ThrowIfCancellationRequested();
             CountText = Text.Format(entries.Count == 1 ? "CopiedPath" : "CopiedPaths", entries.Count);
         });
+    }
+
+    /// <summary>
+    /// Runs something that adds files to <paramref name="folder"/>, then selects what arrived. New files can
+    /// be anywhere in the list: a copy keeps its date, so an old one doesn't come out on top.
+    /// Not canceled by hiding once the shell has started, like a delete.
+    /// </summary>
+    private Task AddFilesAsync(string folder, Func<CancellationToken, Task> add) => RunFileActionAsync(async token =>
+    {
+        HashSet<FileEntry> before;
+        using (_navigation.KeepOpen())
+        {
+            // Read from disk, because the list may still be loading. This also stops here if the folder is gone.
+            before = [.. await _folders.EnumerateAsync(folder, token)];
+            await add(token);
+        }
+
+        await RefreshCommand.ExecuteAsync(null);
+        token.ThrowIfCancellationRequested();
+        if (FolderPaths.Same(folder, CurrentPath))
+        {
+            SelectArrivals(before);
+        }
+    });
+
+    /// <summary>Selects the rows of files that are new, or were replaced, since <paramref name="before"/>.</summary>
+    private void SelectArrivals(HashSet<FileEntry> before)
+    {
+        List<FileItemViewModel> arrivals = [.. Items.Where(i => !before.Contains(i.Entry))];
+        if (arrivals.Count == 0)
+        {
+            return;
+        }
+
+        SelectedItems.Clear();
+        foreach (FileItemViewModel item in arrivals)
+        {
+            SelectedItems.Add(item);
+        }
+
+        FilesArrived?.Invoke(this, EventArgs.Empty);
     }
 
     private Task RunFileActionAsync(Func<CancellationToken, Task> action) => RunAsync("File action", action);

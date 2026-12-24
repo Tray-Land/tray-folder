@@ -58,6 +58,26 @@ public interface IFileDeleter
     Task<int> RestoreAsync(IReadOnlyList<DeletedItem> items, CancellationToken cancellationToken);
 }
 
+/// <summary>Files on the clipboard. <paramref name="IsCut"/> asks for them to be moved; <paramref name="Version"/> says which contents these were.</summary>
+public sealed record ClipboardFiles(IReadOnlyList<string> Paths, bool IsCut, uint Version);
+
+/// <summary>Brings files into a folder, from the clipboard or a drop.</summary>
+public interface IFileTransfer
+{
+    bool HasClipboardFiles { get; }
+
+    Task<ClipboardFiles> ReadClipboardAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Copies or moves the way Explorer does, with the shell's own progress, name conflict and error dialogs.
+    /// False when the user stopped it or skipped something.
+    /// </summary>
+    Task<bool> RunAsync(TransferPlan plan);
+
+    /// <summary>Cut files can be pasted once: clears the clipboard, unless something else has been put on it since.</summary>
+    void EndCut(ClipboardFiles files);
+}
+
 public enum StartupState
 {
     Unavailable,

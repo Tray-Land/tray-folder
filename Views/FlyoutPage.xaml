@@ -7,7 +7,12 @@
     xmlns:media="using:Microsoft.UI.Xaml.Media"
     xmlns:viewmodels="using:TrayFolder.ViewModels"
     xmlns:views="using:TrayFolder.Views"
+    AllowDrop="True"
     Background="Transparent"
+    DragEnter="Page_DragOver"
+    DragLeave="Page_DragLeave"
+    DragOver="Page_DragOver"
+    Drop="Page_Drop"
     KeyDown="Page_KeyDown">
 
     <Page.Resources>
@@ -107,6 +112,11 @@
             Invoked="GoUp_Invoked"
             Modifiers="Menu" />
         <KeyboardAccelerator Key="F5" Invoked="Refresh_Invoked" />
+        <!--  Here and not on the list, which can't have focus while the folder is empty  -->
+        <KeyboardAccelerator
+            Key="V"
+            Invoked="Paste_Invoked"
+            Modifiers="Control" />
     </Page.KeyboardAccelerators>
 
     <Grid Padding="12,10,12,12" RowSpacing="8">
@@ -574,7 +584,10 @@
             </InfoBar>
         </StackPanel>
 
-        <!--  Drag any row out; click to preview. Only the visible one holds the items (see ShowItems).  -->
+        <!--
+            Drag any row out; click to preview. Only the visible one holds the items (see ShowItems).
+            Files dropped in are the page's to handle; a list that allows drops would try to reorder its rows.
+        -->
         <ListView
             x:Name="FileList"
             Grid.Row="1"
@@ -584,6 +597,7 @@
             AutomationProperties.Name="Files"
             CanDragItems="True"
             ContainerContentChanging="Items_ContainerContentChanging"
+            ContextRequested="Folder_ContextRequested"
             DragItemsCompleted="Items_DragItemsCompleted"
             DragItemsStarting="Items_DragItemsStarting"
             ItemTemplate="{StaticResource ListItemTemplate}"
@@ -621,6 +635,7 @@
             AutomationProperties.Name="Files"
             CanDragItems="True"
             ContainerContentChanging="Items_ContainerContentChanging"
+            ContextRequested="Folder_ContextRequested"
             DragItemsCompleted="Items_DragItemsCompleted"
             DragItemsStarting="Items_DragItemsStarting"
             ItemTemplate="{StaticResource TileItemTemplate}"
@@ -646,6 +661,7 @@
             Grid.Row="1"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
+            ContextRequested="Folder_ContextRequested"
             Spacing="8"
             Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}">
             <FontIcon
