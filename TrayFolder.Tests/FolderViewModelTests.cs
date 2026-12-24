@@ -10,7 +10,7 @@ public sealed class FolderViewModelTests
     private static FolderViewModel Create(TestFolders folders, FakeTimeProvider? time = null, TestErrors? errors = null,
         TestWatcher? watcher = null, TestFileActions? files = null, TestResources? resources = null, TestNavigation? navigation = null,
         TestDeleter? deleter = null) =>
-        new(folders, files ?? new TestFileActions(), deleter ?? new TestDeleter(), resources ?? new TestResources(),
+        new(folders, files ?? new TestFileActions(), deleter ?? new TestDeleter(), new TestTransfer(), resources ?? new TestResources(),
             watcher ?? new TestWatcher(), navigation ?? new TestNavigation(), new TestTextProvider(), time ?? TestTime.Create(),
             errors ?? new TestErrors());
 
@@ -159,6 +159,76 @@ public sealed class FolderViewModelTests
     }
 
     [TestMethod]
+    public async Task OpensAsMenu_OnlyFoldersAndOnlyWhenChosen()
+    {
+        TestFolders folders = new() { Entries = [TestEntries.Folder("sub"), TestEntries.File("a.txt")] };
+        using FolderViewModel vm = await ShowAsync(folders);
+        FileItemViewModel folder = vm.Items.Single(i => i.IsFolder);
+        Assert.IsFalse(vm.OpensAsMenu(folder), "Off until chosen.");
+
+        vm.Options.FoldersAsMenus = true;
+
+        Assert.IsTrue(vm.OpensAsMenu(folder));
+        Assert.IsFalse(vm.OpensAsMenu(vm.Items.Single(i => !i.IsFolder)));
+    }
+
+    [TestMethod]
+    public async Task ReadMenu_Folder_LeavesTheListWhereItIs()
+    {
+        TestFolders folders = new() { Entries = [TestEntries.File("a.txt")] };
+        using FolderViewModel vm = await ShowAsync(folders);
+
+        FolderMenu? menu = await vm.ReadMenuAsync(@"C:\files\sub");
+
+        Assert.AreEqual("a.txt", menu!.Entries.Single().Name);
+        Assert.AreEqual(@"C:\files\sub", folders.ReadPaths[^1]);
+        Assert.AreEqual(@"C:\files", vm.CurrentPath);
+    }
+
+    [TestMethod]
+    public async Task ReadMenu_Unreadable_ReturnsNullWithoutAnErrorInTheList()
+    {
+        TestErrors errors = new();
+        TestFolders folders = new();
+        using FolderViewModel vm = await ShowAsync(folders, errors: errors);
+        folders.ReadError = new UnauthorizedAccessException();
+
+        Assert.IsNull(await vm.ReadMenuAsync(@"C:\files\sub"));
+
+        Assert.AreEqual(1, errors.Exceptions.Count);
+        Assert.IsFalse(vm.HasError);
+    }
+
+    [TestMethod]
+    public async Task ReadMenu_FlyoutHidden_IsCanceled()
+    {
+        TestFolders folders = new();
+        using FolderViewModel vm = await ShowAsync(folders);
+        TaskCompletionSource<IReadOnlyList<FileEntry>> pending = new();
+        folders.PendingReads.Enqueue(pending);
+        Task<FolderMenu?> read = vm.ReadMenuAsync(@"C:\files\sub");
+
+        vm.OnHidden();
+        pending.SetResult([]);
+
+        Assert.IsTrue(folders.ReadTokens[^1].IsCancellationRequested);
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => read);
+    }
+
+    [TestMethod]
+    public async Task MenuCommands_OpenTheFileOrShowTheFolderInTheList()
+    {
+        TestFileActions files = new();
+        using FolderViewModel vm = await ShowAsync(new TestFolders(), files: files);
+
+        await vm.OpenPathCommand.ExecuteAsync(@"C:\files\sub\a.txt");
+        await vm.ShowFolderCommand.ExecuteAsync(@"C:\files\sub");
+
+        Assert.AreEqual(@"C:\files\sub\a.txt", files.Opens.Single());
+        Assert.AreEqual(@"C:\files\sub", vm.CurrentPath);
+    }
+
+    [TestMethod]
     public async Task Activate_File_ShowsDetailWithFileSiblingsOnly()
     {
         TestNavigation navigation = new();
@@ -288,7 +358,7 @@ public sealed class FolderViewModelTests
     }
 
     [TestMethod]
-    public async Task OptionToggle_BoundDirectly_AppliesAndSaves()
+    public async Task OptionToggle_BoundDirectly_Applies()
     {
         TestFolders folders = new()
         {
@@ -297,12 +367,38 @@ public sealed class FolderViewModelTests
         };
         using FolderViewModel vm = await ShowAsync(folders);
         Assert.AreEqual(1, vm.Items.Count);
-        folders.ViewOptions = new FolderViewOptions();
-
         vm.Options.ShowHidden = true;
 
         Assert.AreEqual(2, vm.Items.Count);
-        Assert.AreSame(vm.Options, folders.ViewOptions);
+    }
+
+    [TestMethod]
+    public async Task Dispose_OptionsChangeLater_NoLongerReacts()
+    {
+        TestFolders folders = new() { Entries = [TestEntries.File("a.txt")] };
+        FolderViewModel vm = await ShowAsync(folders);
+        List<string?> notifications = [];
+        vm.PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
+
+        vm.Dispose();
+        notifications.Clear();
+        folders.ViewOptions.View = ViewMode.Tiles;
+
+        Assert.AreEqual(0, notifications.Count, "The folder's options outlive the flyout and must not keep it alive.");
+    }
+
+    [TestMethod]
+    public async Task ChooseFolder_SameFolderFromASubfolder_GoesBackUpToIt()
+    {
+        TestFolders folders = new() { Entries = [TestEntries.Folder("sub")] };
+        TestNavigation navigation = new() { PickedFolder = folders.RootPath };
+        using FolderViewModel vm = await ShowAsync(folders, navigation: navigation);
+        await vm.ActivateCommand.ExecuteAsync(vm.Items.Single());
+        Assert.AreEqual(@"C:\files\sub", vm.CurrentPath);
+
+        await vm.ChooseFolderCommand.ExecuteAsync(null);
+
+        Assert.AreEqual(folders.RootPath, vm.CurrentPath);
     }
 
     [TestMethod]
@@ -470,6 +566,33 @@ public sealed class FolderViewModelTests
     }
 
     [TestMethod]
+    public async Task ReleaseRow_NotSelected_FreesTheThumbnailAndStorageItem()
+    {
+        using FolderViewModel vm = await ShowAsync(new TestFolders { Entries = [TestEntries.File("a.png")] });
+        FileItemViewModel row = vm.Items[0];
+        vm.LoadThumbnail(row);
+
+        vm.ReleaseRow(row);
+
+        Assert.IsNull(row.Thumbnail);
+        Assert.IsNull(row.StorageItem);
+    }
+
+    [TestMethod]
+    public async Task ReleaseRow_Selected_StaysReadyToDrag()
+    {
+        using FolderViewModel vm = await ShowAsync(new TestFolders { Entries = [TestEntries.File("a.png")] });
+        FileItemViewModel row = vm.Items[0];
+        vm.LoadThumbnail(row);
+        vm.SelectedItems.Add(row);
+
+        vm.ReleaseRow(row);
+
+        Assert.IsNull(row.Thumbnail);
+        Assert.IsNotNull(row.StorageItem);
+    }
+
+    [TestMethod]
     public async Task OnShown_GetsTheTopRowsReadyToDrag()
     {
         TestResources resources = new();
@@ -478,6 +601,119 @@ public sealed class FolderViewModelTests
         using FolderViewModel vm = await ShowAsync(folders, resources: resources);
 
         Assert.AreEqual(20, resources.Resolved.Count);
+    }
+
+    [TestMethod]
+    public async Task LoadThumbnail_SizeFollowsTheIconSize()
+    {
+        TestResources resources = new();
+        using FolderViewModel vm = await ShowAsync(new TestFolders { Entries = [TestEntries.File("a.png")] }, resources: resources);
+
+        vm.SetIconSizeCommand.Execute(IconSize.Small);
+        vm.LoadThumbnail(vm.Items[0]);
+        vm.SetIconSizeCommand.Execute(IconSize.Large);
+        vm.LoadThumbnail(vm.Items[0]);
+
+        CollectionAssert.AreEqual(new uint[] { 16, 48 }, resources.ThumbnailCalls.Select(c => c.Size).ToArray());
+        Assert.AreEqual(vm.Layout, vm.Items[0].Layout);
+    }
+
+    [TestMethod]
+    public async Task ShowDetails_Off_DropsThemFromTheAccessibleNameToo()
+    {
+        using FolderViewModel vm = await ShowAsync(new TestFolders { Entries = [TestEntries.File("a.png")] });
+        StringAssert.StartsWith(vm.Items[0].ToString(), "a.png, ");
+
+        vm.Options.ShowDetails = false;
+
+        Assert.AreEqual("a.png", vm.Items[0].ToString());
+    }
+
+    [TestMethod]
+    public async Task ShowControls_Off_HidesTheToolbarsAndFooter()
+    {
+        using FolderViewModel vm = await ShowAsync(new TestFolders());
+        Assert.IsTrue(vm.IsHeaderShown && vm.IsSearchShown && vm.IsFooterShown);
+        vm.IsPinned = true;
+
+        vm.Options.ShowControls = false;
+
+        Assert.IsTrue(vm.IsHeaderShown, "The folder name is a separate choice.");
+        Assert.IsFalse(vm.IsSearchShown);
+        Assert.IsFalse(vm.IsFooterShown);
+        Assert.IsFalse(vm.IsPinned, "There is no pin button left to turn it off.");
+
+        vm.Options.ShowFolderName = false;
+        Assert.IsFalse(vm.IsHeaderShown);
+    }
+
+    [TestMethod]
+    public async Task ShowSearch_ControlsHidden_BringsSearchBackUntilEscape()
+    {
+        TestFolders folders = new() { ViewOptions = new FolderViewOptions { ShowControls = false } };
+        using FolderViewModel vm = await ShowAsync(folders);
+
+        vm.ShowSearchCommand.Execute(null);
+        Assert.IsTrue(vm.IsSearchShown);
+        Assert.IsTrue(vm.IsFooterShown);
+
+        Assert.IsTrue(vm.EndSearch());
+        Assert.IsFalse(vm.IsSearchShown);
+        Assert.IsFalse(vm.EndSearch(), "The next Escape hides the flyout.");
+    }
+
+    [TestMethod]
+    public async Task IsSearchShown_ReopenedWithASearchStillOn_KeepsItVisible()
+    {
+        TestFolders folders = new() { ViewOptions = new FolderViewOptions { ShowControls = false } };
+        using FolderViewModel vm = await ShowAsync(folders);
+        vm.ShowSearchCommand.Execute(null);
+        vm.SearchText = "a";
+
+        vm.OnHidden();
+        vm.OnShown();
+        Assert.IsTrue(vm.IsSearchShown, "Files the search hides must not go missing unexplained.");
+
+        vm.SearchText = string.Empty;
+        vm.OnHidden();
+        vm.OnShown();
+        Assert.IsFalse(vm.IsSearchShown);
+    }
+
+    [TestMethod]
+    public async Task IsFooterShown_ControlsHiddenWithAFilterOn_ShowsTheCount()
+    {
+        TestFolders folders = new() { ViewOptions = new FolderViewOptions { ShowControls = false } };
+        using FolderViewModel vm = await ShowAsync(folders);
+
+        vm.FilterKindCommand.Execute(FileKind.Image);
+
+        Assert.IsTrue(vm.IsFooterShown);
+    }
+
+    [TestMethod]
+    public async Task Activate_ControlsHidden_OpensFilesInsteadOfPreviewingThem()
+    {
+        TestFolders folders = new()
+        {
+            Entries = [TestEntries.Folder("sub"), TestEntries.File("a.txt")],
+            ViewOptions = new FolderViewOptions { ShowControls = false, GroupBy = GroupField.None },
+        };
+        TestFileActions files = new();
+        TestNavigation navigation = new();
+        using FolderViewModel vm = await ShowAsync(folders, files: files, navigation: navigation);
+        FileItemViewModel file = vm.Items.Single(i => !i.IsFolder);
+
+        await vm.ActivateCommand.ExecuteAsync(file);
+        CollectionAssert.AreEqual(new[] { file.FullPath }, files.Opens);
+        Assert.IsNull(navigation.DetailItem);
+
+        vm.MenuTarget = file;
+        await vm.PreviewTargetCommand.ExecuteAsync(null);
+        Assert.AreSame(file, navigation.DetailItem);
+
+        await vm.ActivateCommand.ExecuteAsync(vm.Items.Single(i => i.IsFolder));
+        Assert.AreEqual(@"C:\files\sub", vm.CurrentPath);
     }
 
     [TestMethod]

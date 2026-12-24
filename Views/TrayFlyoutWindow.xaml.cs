@@ -15,6 +15,7 @@ using Windows.UI.ViewManagement;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Dwm;
+using Windows.Win32.UI.Input.KeyboardAndMouse;
 using Windows.Win32.UI.WindowsAndMessaging;
 using WinRT.Interop;
 using WinUIEx;
@@ -52,12 +53,12 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
 
     private readonly HWND _hwnd;
     private readonly FlyoutPage _page;
-    private readonly IFolderRepository _folders;
-    private readonly IStartupService _startup;
-    private readonly IHotkeyService _hotkey;
+
+    private readonly FlyoutServices _services;
+    private readonly Func<TrayIcon?> _trayIcon;
     private readonly ITextProvider _text;
-    private readonly IErrorReporter _errors;
     private readonly FileActions _files;
+    private readonly FolderIcons _icons;
     private readonly ShellBackdrop _backdrop = new();
     private readonly UISettings _uiSettings = new();
     private readonly DispatcherQueueTimer _hideTimer;
@@ -66,6 +67,7 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     private readonly Stopwatch _animationClock = new();
 
     private SettingsPage? _settingsPage;
+    private FolderSettingsPage? _folderSettingsPage;
     private DetailPage? _detailPage;
     private bool _isDragging;
     private bool _isConfirming;
@@ -90,19 +92,21 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     private int _currentOffset;
     private double _currentOpacity;
 
-    public TrayFlyoutWindow(IFolderRepository folders, IStartupService startup, IHotkeyService hotkey, ITextProvider text, IErrorReporter errors)
+    /// <param name="trayIcon">The folder's icon, which the flyout opens next to; null while it has none.</param>
+    internal TrayFlyoutWindow(FolderProfile profile, FlyoutServices services, Func<TrayIcon?> trayIcon)
     {
-        _folders = folders;
-        _startup = startup;
-        _hotkey = hotkey;
-        _text = text;
-        _errors = errors;
+
+        _services = services;
+        _trayIcon = trayIcon;
+        _text = services.Text;
         _files = new FileActions(() => PopupRoot.XamlRoot?.RasterizationScale ?? 1);
         InitializeComponent();
         _hwnd = (HWND)WindowNative.GetWindowHandle(this);
-        _page = new FlyoutPage(this, new FolderViewModel(
-            folders, _files, new RecycleBinService(() => _hwnd), _files, new FolderWatcher(DispatcherQueue), this, text,
-            TimeProvider.System, errors));
+        _icons = new FolderIcons(() => PopupRoot.XamlRoot?.RasterizationScale ?? 1, () => _hwnd);
+        FileTransfer transfer = new(() => _hwnd, _text);
+        _page = new FlyoutPage(this, transfer, new FolderViewModel(
+            services.Folders(profile), _files, new RecycleBinService(() => _hwnd), transfer, _files, new FolderWatcher(DispatcherQueue),
+            this, _text, TimeProvider.System, services.Errors));
         PageHost.Content = _page;
 
         SystemBackdrop = _backdrop;
@@ -158,17 +162,28 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     public void ShowMainPage() => ShowPage(_page);
 
     public void ShowSettingsPage() =>
-        ShowPage(_settingsPage ??= new SettingsPage(new SettingsViewModel(_folders, _startup, _hotkey, this, _text, _errors, GetVersion())));
+        ShowPage(_settingsPage ??= new SettingsPage(new SettingsViewModel(
+            _services.Profiles, _services.Folders, _services.Startup, _services.Hotkeys, NameOfFolder, _icons, this, _text,
+            _services.Errors, GetVersion())));
+
+    public void ShowFolderSettingsPage(FolderProfile profile)
+    {
+        FolderSettingsPage? previous = _folderSettingsPage;
+        _folderSettingsPage = new FolderSettingsPage(new FolderSettingsViewModel(profile, _services.Profiles, _services.Folders(profile),
+            _services.Hotkeys, NameOfFolder, _icons, this, _text, _services.Errors));
+        ShowPage(_folderSettingsPage);
+        previous?.Dispose();
+    }
 
     /// <summary>Previews a file inside the flyout; <paramref name="siblings"/> feeds previous/next.</summary>
     public void ShowDetailPage(FileItemViewModel item, IReadOnlyList<FileItemViewModel> siblings)
     {
-        _detailPage ??= new DetailPage(this, _files, _text, _errors);
+        _detailPage ??= new DetailPage(this, _files, _text, _services.Errors);
         ShowPage(_detailPage);
         _ = _detailPage.ViewModel.ShowAsync(item, siblings);
     }
 
-    /// <summary>A drag out of the flyout is in progress: don't light-dismiss the drag source mid-drag.</summary>
+    /// <summary>A drag out of the flyout, or over it, is in progress: don't light-dismiss its source or target mid-drag.</summary>
     public void SetDragging(bool isDragging)
     {
         _isDragging = isDragging;
@@ -269,6 +284,19 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
         }
     }
 
+    /// <summary>One level up: a folder's settings belong under all settings, and everything else under the list.</summary>
+    private void GoBack()
+    {
+        if (CurrentPage is FolderSettingsPage)
+        {
+            ShowSettingsPage();
+        }
+        else
+        {
+            ShowMainPage();
+        }
+    }
+
     private void ShowPage(IFlyoutPage page)
     {
         if (!ReferenceEquals(CurrentPage, page))
@@ -281,12 +309,23 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
             {
                 ReleaseDetailPage();
             }
+
+            if (!ReferenceEquals(page, _folderSettingsPage))
+            {
+                ReleaseFolderSettingsPage();
+            }
         }
 
         if (_isPopupVisible)
         {
             page.OnShown();
         }
+    }
+
+    private void ReleaseFolderSettingsPage()
+    {
+        _folderSettingsPage?.Dispose();
+        _folderSettingsPage = null;
     }
 
     private void ReleaseDetailPage()
@@ -298,7 +337,7 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     public void ShowPopup()
     {
         // Position before showing so the window never flashes at a stale location.
-        WindowPlacementService.PositionNearTray(this, PopupWidth, PopupHeight);
+        WindowPlacementService.PositionNearTray(this, PopupWidth, PopupHeight, _trayIcon());
         _baseX = AppWindow.Position.X;
         _baseY = AppWindow.Position.Y;
 
@@ -353,6 +392,7 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
         _animationTimer.Stop();
         _page.Dispose();
         ReleaseDetailPage();
+        ReleaseFolderSettingsPage();
         _settingsPage?.Dispose();
         _settingsPage = null;
         PageHost.Content = null;
@@ -372,6 +412,9 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
             CloseWindow();
         }
     }
+
+    private string NameOfFolder(uint id) =>
+        _services.Profiles.Find(id) is { } profile ? _services.Folders(profile).Name : string.Empty;
 
     private string GetVersion()
     {
@@ -517,11 +560,24 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     private void HideIfFocusLeftWindow()
     {
         _hideTimer.Stop();
-        if (_isPopupVisible && !ShouldRemainVisible(PInvoke.GetForegroundWindow()))
+        if (!_isPopupVisible || ShouldRemainVisible(PInvoke.GetForegroundWindow()))
         {
-            HidePopup();
+            return;
         }
+
+        if (IsMouseButtonDown())
+        {
+            // The press that took focus away may be the start of a drag onto the flyout. Look again until it's released.
+            _hideTimer.Start();
+            return;
+        }
+
+        HidePopup();
     }
+
+    /// <summary>Either one: with the buttons swapped the right one drags, and Explorer can drag with both.</summary>
+    private static bool IsMouseButtonDown() =>
+        PInvoke.GetAsyncKeyState((int)VIRTUAL_KEY.VK_LBUTTON) < 0 || PInvoke.GetAsyncKeyState((int)VIRTUAL_KEY.VK_RBUTTON) < 0;
 
     private bool ShouldRemainVisible(HWND foreground)
     {
@@ -556,10 +612,10 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
     {
         args.Handled = true;
 
-        // Escape steps back first: detail or settings to the list, a search to no search, then hide.
+        // Escape steps back first: up one page, then a search to no search, then hide.
         if (!IsShowingMain)
         {
-            ShowMainPage();
+            GoBack();
         }
         else if (!_page.HandleEscape())
         {
@@ -573,7 +629,7 @@ public sealed partial class TrayFlyoutWindow : WindowEx, IFlyoutNavigation
         if (!IsShowingMain && e.GetCurrentPoint(PopupRoot).Properties.IsXButton1Pressed)
         {
             e.Handled = true;
-            ShowMainPage();
+            GoBack();
         }
     }
 }

@@ -20,6 +20,24 @@
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="0" />
             </Style>
+
+            <!--  A settings page's cards, and the gray line under a card's title.  -->
+            <Style x:Key="SettingsCardStyle" TargetType="Grid">
+                <Setter Property="Padding" Value="16,12" />
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="ColumnSpacing" Value="12" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="RowSpacing" Value="8" />
+            </Style>
+            <Style
+                x:Key="SettingsDescriptionStyle"
+                BasedOn="{StaticResource CaptionTextBlockStyle}"
+                TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

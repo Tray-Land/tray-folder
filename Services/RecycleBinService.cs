@@ -1,8 +1,6 @@
 using System.Security.Principal;
 using TrayFolder.Core;
 using Windows.Win32;
-using Windows.Win32.Foundation;
-using Windows.Win32.UI.Shell;
 
 namespace TrayFolder.Services;
 
@@ -17,12 +15,6 @@ internal sealed class RecycleBinService(Func<nint> ownerWindow) : IFileDeleter
     private const string BinFolder = "$Recycle.Bin";
     private const string RecordPrefix = "$I";
     private const string PayloadPrefix = "$R";
-    private const int ErrorCancelled = 0x4C7;
-
-    // FOF_ALLOWUNDO sends to the Recycle Bin; FOF_WANTNUKEWARNING makes the shell ask before it
-    // deletes for good something that can't be recycled (too big, or on a drive with no bin).
-    private const ushort AllowUndo = 0x0040;
-    private const ushort WantNukeWarning = 0x4000;
     private static readonly TimeSpan ClockSlack = TimeSpan.FromSeconds(5);
 
     public Task<DeleteOutcome> DeleteAsync(IReadOnlyList<FileEntry> entries, CancellationToken cancellationToken)
@@ -32,7 +24,8 @@ internal sealed class RecycleBinService(Func<nint> ownerWindow) : IFileDeleter
         {
             cancellationToken.ThrowIfCancellationRequested();
             DateTime started = DateTime.UtcNow - ClockSlack;
-            int result = ShellDelete(owner, entries);
+            ShellFileResult result = ShellFileOperation.Run(owner, PInvoke.FO_DELETE,
+                ShellFileOperation.AllowUndo | ShellFileOperation.WantNukeWarning, entries.Select(e => e.FullPath));
 
             List<FileEntry> gone = [.. entries.Where(e => !Exists(e))];
             Dictionary<string, List<RecycleRecordFile>> bins = new(StringComparer.OrdinalIgnoreCase);
@@ -59,9 +52,9 @@ internal sealed class RecycleBinService(Func<nint> ownerWindow) : IFileDeleter
             int remaining = entries.Count - gone.Count;
 
             // The user cancelling the shell's prompt is not a failure; anything else with nothing deleted is.
-            if (result != 0 && result != ErrorCancelled && gone.Count == 0)
+            if (result.IsFailure && gone.Count == 0)
             {
-                throw new IOException($"Windows could not delete the selected items (error 0x{result:X}).");
+                throw new IOException($"Windows could not delete the selected items (error 0x{result.Error:X}).");
             }
 
             return new DeleteOutcome(recycled, gone.Count - recycled.Count, remaining);
@@ -131,23 +124,6 @@ internal sealed class RecycleBinService(Func<nint> ownerWindow) : IFileDeleter
         }
 
         return records;
-    }
-
-    private static unsafe int ShellDelete(nint owner, IReadOnlyList<FileEntry> entries)
-    {
-        // pFrom is a list of paths, each ending in a NUL, with one more NUL at the end.
-        char[] from = [.. string.Concat(entries.Select(e => e.FullPath + '\0')), '\0'];
-        fixed (char* paths = from)
-        {
-            SHFILEOPSTRUCTW operation = new()
-            {
-                hwnd = new HWND(owner),
-                wFunc = PInvoke.FO_DELETE,
-                pFrom = paths,
-                fFlags = AllowUndo | WantNukeWarning,
-            };
-            return PInvoke.SHFileOperation(ref operation);
-        }
     }
 
     private sealed record RecycleRecordFile(string Path, RecycleRecord Record);

@@ -115,16 +115,28 @@ public enum HotkeyResult
 
     /// <summary>Another app already owns this combination.</summary>
     InUse,
+
+    /// <summary>Another of this app's own shortcuts already uses this combination.</summary>
+    Taken,
 }
+
+/// <summary>What a change to a shortcut did; <paramref name="HeldBy"/> is the owner of a <see cref="HotkeyResult.Taken"/> one.</summary>
+public readonly record struct HotkeyChange(HotkeyResult Result, uint? HeldBy = null);
 
 public interface IHotkeyService
 {
-    /// <summary>What the user asked for; null when the hotkey is off.</summary>
-    HotkeyGesture? Gesture { get; }
+    /// <summary>The owner of the app-wide shortcut. Every other owner is a <see cref="FolderProfile.Id"/>, which start at 1.</summary>
+    const uint Global = 0;
 
-    /// <summary>Whether <see cref="Gesture"/> is currently registered with Windows.</summary>
-    HotkeyResult Status { get; }
+    /// <summary>What the user asked for; null when this owner has no shortcut.</summary>
+    HotkeyGesture? GestureOf(uint owner);
 
-    /// <summary>Switches to <paramref name="gesture"/> (null turns the hotkey off) and remembers it.</summary>
-    HotkeyResult Set(HotkeyGesture? gesture);
+    /// <summary>Whether the owner's shortcut works right now.</summary>
+    HotkeyResult StatusOf(uint owner);
+
+    /// <summary>Switches to <paramref name="gesture"/> (null for none) and remembers it. A refused change leaves the old one working.</summary>
+    HotkeyChange Set(uint owner, HotkeyGesture? gesture);
+
+    /// <summary>Lets every shortcut through as plain keys until disposed, so recording one can see them.</summary>
+    IDisposable Suspend();
 }

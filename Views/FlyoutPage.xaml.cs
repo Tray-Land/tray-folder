@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.ApplicationModel.Resources;
 using System.ComponentModel;
 using System.Windows.Input;
@@ -25,16 +26,21 @@ namespace TrayFolder.Views;
 public sealed partial class FlyoutPage : Page, IFlyoutPage
 {
     private readonly TrayFlyoutWindow _host;
+    private readonly FileTransfer _transfer;
+    private readonly SubfolderMenu _subfolderMenu;
     private readonly HashSet<FileItemViewModel> _realizedItems = [];
     private bool _restoringSelection;
     private bool _focusListWhenFilled;
 
-    internal FlyoutPage(TrayFlyoutWindow host, FolderViewModel viewModel)
+    internal FlyoutPage(TrayFlyoutWindow host, FileTransfer transfer, FolderViewModel viewModel)
     {
         _host = host;
+        _transfer = transfer;
         ViewModel = viewModel;
+        _subfolderMenu = new SubfolderMenu(viewModel);
         InitializeComponent();
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
+        ViewModel.FilesArrived += ViewModel_FilesArrived;
         foreach (ListViewBase view in new ListViewBase[] { FileList, FileGrid })
         {
             view.AddHandler(TappedEvent, new TappedEventHandler(Items_Tapped), handledEventsToo: true);
@@ -64,10 +70,7 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
                 ActiveView.Focus(FocusState.Keyboard);
             }
         });
-        foreach (FileItemViewModel item in _realizedItems)
-        {
-            QueueThumbnail(item);
-        }
+        QueueThumbnails();
     }
 
     public void OnHidden()
@@ -79,19 +82,23 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
     public void Dispose()
     {
         ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+        ViewModel.FilesArrived -= ViewModel_FilesArrived;
+
+        // The menus bind to the folder's options, which outlive this page and would keep it in memory.
+        Bindings.StopTracking();
         ViewModel.Dispose();
     }
 
     public bool HandleEscape()
     {
-        if (ViewModel.SearchText.Length == 0)
+        bool ended = ViewModel.EndSearch();
+        if (ended)
         {
-            return false;
+            UpdateLayout(); // the list was just refilled, and can't take focus until its rows exist
+            ActiveView.Focus(FocusState.Keyboard);
         }
 
-        ViewModel.ClearSearchCommand.Execute(null);
-        ActiveView.Focus(FocusState.Keyboard);
-        return true;
+        return ended;
     }
 
     private static FileItemViewModel? ItemFromSource(object source) =>
@@ -118,6 +125,60 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         {
             ShowItems();
         }
+        else if (e.PropertyName == nameof(FolderViewModel.Layout) && ViewModel.IsVisible)
+        {
+            // Rows that stay on screen need a sharper thumbnail when they grow.
+            QueueThumbnails();
+        }
+    }
+
+    /// <summary>Selects what was pasted or dropped and brings the first of it into view.</summary>
+    private void ViewModel_FilesArrived(object? sender, EventArgs e)
+    {
+        UpdateLayout(); // the list was just refilled, and can't scroll to a row it hasn't laid out yet
+        SelectRows();
+        FileItemViewModel first = ViewModel.SelectedItems[0];
+        ActiveView.ScrollIntoView(first);
+        UpdateLayout();
+        if (FocusManager.GetFocusedElement(XamlRoot) is not TextBox)
+        {
+            (ActiveView.ContainerFromItem(first) as Control)?.Focus(FocusState.Programmatic);
+        }
+    }
+
+    /// <summary>Makes the visible view's selection the ViewModel's.</summary>
+    private void SelectRows()
+    {
+        _restoringSelection = true;
+        try
+        {
+            ActiveView.SelectedItems.Clear();
+            foreach (FileItemViewModel item in ViewModel.SelectedItems)
+            {
+                ActiveView.SelectedItems.Add(item);
+            }
+        }
+        finally
+        {
+            _restoringSelection = false;
+        }
+    }
+
+    /// <summary>
+    /// Focuses the first of these that is on screen. The toolbars can be hidden, so what's above or
+    /// below a control depends on the folder's options; <see cref="Control.Focus"/> skips hidden ones.
+    /// </summary>
+    private static bool FocusFirst(params ReadOnlySpan<Control> controls)
+    {
+        foreach (Control control in controls)
+        {
+            if (control.Focus(FocusState.Keyboard))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -140,15 +201,13 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         {
             FileList.ItemsSource = ViewModel.IsTiles ? null : source;
             FileGrid.ItemsSource = ViewModel.IsTiles ? source : null;
-            foreach (FileItemViewModel item in ViewModel.SelectedItems)
-            {
-                ActiveView.SelectedItems.Add(item);
-            }
         }
         finally
         {
             _restoringSelection = false;
         }
+
+        SelectRows();
 
         if (_focusListWhenFilled && ViewModel.Items.Count > 0)
         {
@@ -173,7 +232,7 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
     {
         if (ItemFromSource(e.OriginalSource) is { } item && !IsModifierDown(VirtualKey.Control) && !IsModifierDown(VirtualKey.Shift))
         {
-            TryExecute(ViewModel.ActivateCommand, item);
+            Activate(item);
         }
     }
 
@@ -203,8 +262,9 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         bool plain = !IsModifierDown(VirtualKey.Control) && !IsModifierDown(VirtualKey.Shift) && !IsModifierDown(VirtualKey.Menu);
         e.Handled = e.Key switch
         {
-            // Up from the top row continues to the search box instead of stopping at the list's edge.
-            VirtualKey.Up when plain && IsOnFirstRow() => SearchBox.Focus(FocusState.Keyboard),
+            // Up from the top row continues to the toolbars instead of stopping at the list's edge.
+            // With none on screen it stays put, for the same reason as Down from the last row.
+            VirtualKey.Up when plain && IsOnFirstRow() => FocusFirst(SearchBox, FolderButton) || true,
             // Down from the last row stays put; left to XY focus it would wrap around to the toolbar.
             VirtualKey.Down when plain && IsOnLastRow() => true,
             // Space toggles the focused row in or out of the selection, so several can be picked by keyboard.
@@ -240,24 +300,21 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         {
             if (inSearchRow)
             {
-                (focused switch
+                Control above = focused switch
                 {
                     var f when ReferenceEquals(f, SortButton) => OpenFolderButton,
                     var f when ReferenceEquals(f, FilterButton) => PinButton,
                     var f when ReferenceEquals(f, ViewButton) => SettingsButton,
-                    _ => (Control)FolderButton,
-                }).Focus(FocusState.Keyboard);
+                    _ => FolderButton,
+                };
+                FocusFirst(above, FolderButton, OpenFolderButton);
             }
 
             e.Handled = true; // the top row has nothing above it
             return;
         }
 
-        if (!inSearchRow)
-        {
-            SearchBox.Focus(FocusState.Keyboard);
-        }
-        else
+        if (inSearchRow || !FocusFirst(SearchBox))
         {
             FocusFirstItem(ActiveView.SelectedItem as FileItemViewModel);
         }
@@ -313,7 +370,7 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
 
     private bool IsAbove(UIElement a, UIElement b) => Top(a) < Top(b);
 
-    /// <summary>Previews or opens the focused row; with several rows selected and the focused one among them, opens them all.</summary>
+    /// <summary>Does what a click on the focused row does; with several rows selected and the focused one among them, opens them all.</summary>
     private bool ActivateFocusedItem()
     {
         if (FocusManager.GetFocusedElement(XamlRoot) is not SelectorItem { Content: FileItemViewModel item })
@@ -327,7 +384,19 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         }
 
         // Entering a folder rebuilds the list; keep the keyboard in it.
-        _focusListWhenFilled = item.IsFolder;
+        _focusListWhenFilled = item.IsFolder && !ViewModel.OpensAsMenu(item);
+        return Activate(item);
+    }
+
+    /// <summary>What a click or Enter on a row does.</summary>
+    private bool Activate(FileItemViewModel item)
+    {
+        if (ViewModel.OpensAsMenu(item) && ActiveView.ContainerFromItem(item) is FrameworkElement row)
+        {
+            _ = _subfolderMenu.ShowAsync(item.FullPath, row);
+            return true;
+        }
+
         return TryExecute(ViewModel.ActivateCommand, item);
     }
 
@@ -358,15 +427,6 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         return TryExecute(ViewModel.DeleteTargetsCommand);
     }
 
-    private void DeleteSwipe_Invoked(SwipeItem sender, SwipeItemInvokedEventArgs args)
-    {
-        if (args.SwipeControl.DataContext is FileItemViewModel item)
-        {
-            ViewModel.MenuTarget = item;
-            TryExecute(ViewModel.DeleteTargetsCommand);
-        }
-    }
-
     private void RecycleBin_DragOver(object sender, DragEventArgs e)
     {
         // Only rows dragged out of this list can be dropped here, not files from elsewhere.
@@ -391,6 +451,61 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         e.Handled = true;
         TryExecute(ViewModel.DeleteDraggedCommand);
     }
+
+    private void Page_DragOver(object sender, DragEventArgs e)
+    {
+        if (!AcceptsDrop(e))
+        {
+            return;
+        }
+
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = ViewModel.DropCaption(DropFolder(e));
+        e.Handled = true;
+        _host.SetDragging(true);
+    }
+
+    private void Page_DragLeave(object sender, DragEventArgs e)
+    {
+        // A drag out of this list leaves it as a matter of course, and is over in Items_DragItemsCompleted.
+        if (!ViewModel.IsDragging)
+        {
+            _host.SetDragging(false);
+        }
+    }
+
+    private async void Page_Drop(object sender, DragEventArgs e)
+    {
+        if (!AcceptsDrop(e))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        string folder = DropFolder(e);
+
+        // The app the files come from hangs until the deferral completes, so hold it only while reading
+        // what they are, not while copying them.
+        DragOperationDeferral deferral = e.GetDeferral();
+        Task<IReadOnlyList<string>> paths = _transfer.ReadPathsAsync(e.DataView);
+        _ = ViewModel.DropAsync(paths, folder);
+        _host.SetDragging(false);
+        await Task.WhenAny(paths); // doesn't throw; the ViewModel reports a failure
+        deferral.Complete();
+    }
+
+    /// <summary>Files from elsewhere, another folder's flyout included. This list's own rows go only on the Recycle Bin.</summary>
+    private bool AcceptsDrop(DragEventArgs e) =>
+        !ViewModel.IsDragging &&
+        e.AllowedOperations.HasFlag(DataPackageOperation.Copy) &&
+        e.DataView.Contains(StandardDataFormats.StorageItems);
+
+    /// <summary>Where a drop goes: into the subfolder under the pointer, as in Explorer, or else the folder on show.</summary>
+    private string DropFolder(DragEventArgs e) =>
+        VisualTreeHelper.FindElementsInHostCoordinates(e.GetPosition(null), ActiveView)
+            .Select(ItemFromSource)
+            .FirstOrDefault(i => i is { IsFolder: true })?.FullPath ?? ViewModel.CurrentPath;
 
     private bool ShowMenuForFocusedItem()
     {
@@ -459,6 +574,7 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         if (args.InRecycleQueue)
         {
             _realizedItems.Remove(item);
+            ViewModel.ReleaseRow(item);
             return;
         }
 
@@ -477,8 +593,23 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         QueueThumbnail(item);
     }
 
+    private void QueueThumbnails()
+    {
+        foreach (FileItemViewModel item in _realizedItems)
+        {
+            QueueThumbnail(item);
+        }
+    }
+
     private void QueueThumbnail(FileItemViewModel item) =>
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => ViewModel.LoadThumbnail(item));
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            // A fast scroll can take the row away before its turn; loading it then would keep it in memory.
+            if (_realizedItems.Contains(item))
+            {
+                ViewModel.LoadThumbnail(item);
+            }
+        });
 
     // The row menu is built fresh for each right-click. A single MenuFlyout shared by every row
     // (via ContextFlyout) could come back with no items after the page had been swapped out.
@@ -490,7 +621,19 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         }
 
         ViewModel.MenuTarget = item;
-        MenuFlyout menu = BuildItemMenu();
+        ShowMenu(BuildItemMenu(), sender, args);
+    }
+
+    // Rows handle their own right-click, so this is one on the space around them, which stands for the folder.
+    private void Folder_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        MenuFlyout menu = new();
+        menu.Items.Add(PasteItem(new ResourceLoader()));
+        ShowMenu(menu, sender, args);
+    }
+
+    private static void ShowMenu(MenuFlyout menu, UIElement sender, ContextRequestedEventArgs args)
+    {
         if (args.TryGetPosition(sender, out Windows.Foundation.Point position))
         {
             menu.ShowAt(sender, new FlyoutShowOptions { Position = position });
@@ -503,28 +646,31 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         args.Handled = true;
     }
 
+    private static MenuFlyoutItem Item(string label, string glyph, ICommand command, string automationId, string? keys = null)
+    {
+        MenuFlyoutItem entry = new()
+        {
+            Text = label,
+            Icon = new FontIcon { Glyph = glyph },
+            Command = command,
+        };
+        AutomationProperties.SetAutomationId(entry, automationId);
+        if (keys is not null)
+        {
+            entry.KeyboardAcceleratorTextOverride = keys;
+        }
+
+        return entry;
+    }
+
+    private MenuFlyoutItem PasteItem(ResourceLoader text) =>
+        Item(text.GetString("MenuPaste/Text"), "\uE77F", ViewModel.PasteCommand, "PasteMenuItem", "Ctrl+V");
+
     private MenuFlyout BuildItemMenu()
     {
         ResourceLoader text = new();
         FolderViewModel vm = ViewModel;
         MenuFlyout menu = new();
-
-        MenuFlyoutItem Item(string label, string glyph, ICommand command, string automationId, string? keys = null)
-        {
-            MenuFlyoutItem entry = new()
-            {
-                Text = label,
-                Icon = new FontIcon { Glyph = glyph },
-                Command = command,
-            };
-            AutomationProperties.SetAutomationId(entry, automationId);
-            if (keys is not null)
-            {
-                entry.KeyboardAcceleratorTextOverride = keys;
-            }
-
-            return entry;
-        }
 
         if (vm.CanPreviewTarget)
         {
@@ -541,6 +687,7 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         menu.Items.Add(Item(text.GetString("MenuCut/Text"), "", vm.CutTargetsCommand, "CutMenuItem", "Ctrl+X"));
         menu.Items.Add(Item(text.GetString("MenuCopy/Text"), "", vm.CopyTargetsCommand, "CopyMenuItem", "Ctrl+C"));
         menu.Items.Add(Item(text.GetString("MenuCopyPath/Text"), "", vm.CopyTargetPathsCommand, "CopyPathMenuItem", "Ctrl+Shift+C"));
+        menu.Items.Add(PasteItem(text));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Item(text.GetString("MenuShowInExplorer/Text"), "", vm.ShowTargetInExplorerCommand, "ShowInExplorerMenuItem", "Ctrl+Shift+E"));
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -593,9 +740,17 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
 
     private void FocusSearch_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        ViewModel.ShowSearchCommand.Execute(null);
+        UpdateLayout(); // a row that was hidden can't take focus until it has been laid out
         SearchBox.Focus(FocusState.Keyboard);
         SearchBox.SelectAll();
         args.Handled = true;
+    }
+
+    private void Paste_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        // In the search box, Ctrl+V pastes text.
+        args.Handled = FocusManager.GetFocusedElement(XamlRoot) is not TextBox && TryExecute(ViewModel.PasteCommand);
     }
 
     private void GoUp_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

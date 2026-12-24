@@ -1,16 +1,18 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using System.Diagnostics;
+using TrayFolder.Core;
 using TrayFolder.Services;
 using TrayFolder.Views;
-using WinUIEx;
 
 namespace TrayFolder;
 
 /// <summary>
-/// Tray-only application: no window at launch, just a notification-area icon that toggles the
-/// flyout. Windows exist only while they're in use; the idle app is an icon and little else.
+/// Tray-only application: no window at launch, just a notification-area icon for each folder that
+/// toggles that folder's flyout. Windows exist only while they're in use; the idle app is its icons
+/// and little else.
 /// </summary>
 public partial class App : Application
 {
@@ -18,20 +20,21 @@ public partial class App : Application
 
     private const string MutexName = "Local\\TrayFolder_SingleInstance";
     private const string ShowEventName = "Local\\TrayFolder_ShowFlyout";
-    private const int MaxTooltipLength = 127; // NOTIFYICONDATA.szTip limit
 
     // Startup leaves JIT and first-request state behind that the idle app never touches again.
     private static readonly TimeSpan StartupTrimDelay = TimeSpan.FromSeconds(30);
 
-    private readonly FolderRepository _folders = new();
+    private readonly Dictionary<uint, TrayFlyoutWindow> _flyouts = [];
     private Mutex? _singleInstanceMutex;
     private EventWaitHandle? _showEvent;
     private RegisteredWaitHandle? _showWait;
-    private HotkeyService? _hotkey;
-    private TrayIcon? _trayIcon;
-    private TrayFlyoutWindow? _flyout;
+    private HotkeyRegistrar? _hotkeyRegistrar;
+    private FolderTrayIcons? _icons;
     private DispatcherQueue? _dispatcher;
     private bool _isExiting;
+
+    // Set once in OnLaunched, before anything can ask for them; a second instance quits without them.
+    private FlyoutServices _services = null!;
 
     public App()
     {
@@ -50,7 +53,7 @@ public partial class App : Application
         _singleInstanceMutex = new Mutex(true, MutexName, out bool createdNew);
         if (!createdNew)
         {
-            // Another instance owns the tray icon: ask it to open its flyout, then quit.
+            // Another instance owns the tray icons: ask it to open its flyout, then quit.
             try
             {
                 // Let the running instance take the foreground when it shows its flyout.
@@ -70,23 +73,21 @@ public partial class App : Application
         }
 
         _dispatcher = DispatcherQueue.GetForCurrentThread();
+        CreateServices();
+
+        _icons = new FolderTrayIcons(_services.Profiles, _services.Folders, p => EnsureFlyout(p).Toggle(), BuildTrayMenu, _services.Errors);
+        SystemThemeService.Changed += (_, _) => _dispatcher.TryEnqueue(() => _icons?.Redraw());
+
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         _showWait = ThreadPool.RegisterWaitForSingleObject(_showEvent,
-            (_, _) => _dispatcher.TryEnqueue(ShowFlyout), null, Timeout.Infinite, executeOnlyOnce: false);
-
-        InitializeTrayIcon();
-        _folders.RootChanged += (_, _) => UpdateTrayFolder();
-        UpdateTrayFolder();
-
-        _hotkey = new HotkeyService(OnHotkeyPressed);
-        _hotkey.Start();
+            (_, _) => _dispatcher.TryEnqueue(() => ShowFlyout(_services.Profiles.First)), null, Timeout.Infinite, executeOnlyOnce: false);
 
         // First run: show where the app lives instead of launching into silence.
         if (!SettingsService.HasLaunchedBefore)
         {
             try { SettingsService.HasLaunchedBefore = true; }
             catch (Exception ex) { Debug.WriteLine($"Save first-launch setting failed: {ex}"); }
-            ShowFlyout();
+            ShowFlyout(_services.Profiles.First);
         }
         else
         {
@@ -94,119 +95,132 @@ public partial class App : Application
         }
     }
 
-    /// <summary>Sets the tray tooltip to name the folder a click opens.</summary>
-    private void UpdateTrayFolder()
+    private void CreateServices()
     {
-        if (_trayIcon is null)
-        {
-            return;
-        }
+        ErrorReporter errors = new();
+        FolderProfileStore profiles = new(new FolderProfileStorage(), errors);
+        _hotkeyRegistrar = new HotkeyRegistrar(OnHotkeyPressed);
+        _services = new FlyoutServices(
+            profiles,
+            profile => new FolderRepository(profile),
+            new StartupService(),
+            new HotkeyAssignments(profiles, _hotkeyRegistrar, SettingsService.Hotkey, gesture => SettingsService.Hotkey = gesture, errors),
+            new TextProvider(),
+            errors);
 
-        string tooltip = $"{DisplayName}\nOpens {_folders.DisplayName(_folders.RootPath)}";
-        _trayIcon.Tooltip = tooltip.Length > MaxTooltipLength ? tooltip[..MaxTooltipLength] : tooltip;
+        // Queued, because the change can come from a page inside the window this closes.
+        profiles.Changed += (_, _) => _dispatcher?.TryEnqueue(CloseFlyoutsOfRemovedFolders);
     }
 
-    public void ShowFlyout()
+    private void ShowFlyout(FolderProfile profile)
     {
-        TrayFlyoutWindow flyout = EnsureFlyout();
+        TrayFlyoutWindow flyout = EnsureFlyout(profile);
         flyout.HidePopup();
         flyout.ShowMainPage();
         flyout.ShowPopup();
     }
 
-    /// <summary>The global hotkey opens the flyout on the folder list, or hides it when it is already open.</summary>
-    private void OnHotkeyPressed()
+    /// <summary>A global shortcut opens its folder's flyout on the list, or hides it when it is already open.</summary>
+    private void OnHotkeyPressed(uint owner)
     {
-        if (_flyout is { IsPopupVisible: true })
+        FolderProfile? profile = owner == IHotkeyService.Global ? _services.Profiles.First : _services.Profiles.Find(owner);
+        if (profile is null)
         {
-            _flyout.HidePopup();
+            return;
+        }
+
+        if (_flyouts.TryGetValue(profile.Id, out TrayFlyoutWindow? flyout) && flyout.IsPopupVisible)
+        {
+            flyout.HidePopup();
         }
         else
         {
-            ShowFlyout();
+            ShowFlyout(profile);
         }
     }
 
-    /// <summary>Settings are a page inside the flyout; this opens the flyout on it.</summary>
-    public void ShowSettings()
+    /// <summary>Settings are pages inside the flyout; this opens the folder's flyout on one of them.</summary>
+    private void ShowSettings(FolderProfile profile, Action<TrayFlyoutWindow> showPage)
     {
-        TrayFlyoutWindow flyout = EnsureFlyout();
-        flyout.ShowSettingsPage();
+        TrayFlyoutWindow flyout = EnsureFlyout(profile);
+        showPage(flyout);
         if (!flyout.IsPopupVisible)
         {
             flyout.ShowPopup();
         }
     }
 
-    private void InitializeTrayIcon()
+    private MenuFlyout BuildTrayMenu(FolderProfile profile)
     {
-        _trayIcon = new TrayIcon(1, TrayIconPath, DisplayName);
-        _trayIcon.Selected += (_, _) => EnsureFlyout().Toggle();
-        _trayIcon.ContextMenu += TrayIcon_ContextMenu;
-        _trayIcon.IsVisible = true;
-        WindowPlacementService.SetTrayIcon(_trayIcon);
-        SystemThemeService.Changed += (_, _) => _dispatcher?.TryEnqueue(() => _trayIcon?.SetIcon(TrayIconPath));
-    }
-
-    // A white glyph disappears on a light taskbar, which follows the Windows theme, not the app theme.
-    private static string TrayIconPath => Path.Combine(
-        AppContext.BaseDirectory, "Assets", SystemThemeService.IsLight ? "AppIcon-dark.ico" : "AppIcon.ico");
-
-    private void TrayIcon_ContextMenu(TrayIcon sender, TrayIconEventArgs args)
-    {
+        ITextProvider text = _services.Text;
         MenuFlyout menu = new();
-        MenuFlyoutItem open = new() { Text = $"Open {DisplayName}", Icon = new FontIcon { Glyph = "" } };
-        open.Click += (_, _) => ShowFlyout();
-        MenuFlyoutItem settings = new() { Text = "Settings", Icon = new FontIcon { Glyph = "" } };
-        settings.Click += (_, _) => ShowSettings();
-        MenuFlyoutItem exit = new() { Text = "Exit", Icon = new FontIcon { Glyph = "" } };
-        exit.Click += (_, _) => ExitApp();
-
-        menu.Items.Add(open);
-        menu.Items.Add(settings);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(exit);
-        args.Flyout = menu;
-    }
-
-    private TrayFlyoutWindow EnsureFlyout()
-    {
-        if (_flyout is null)
+        void Add(string label, string glyph, string automationId, Action action)
         {
-            // The flyout closes itself after staying hidden for a while; the next open builds a new one.
-            _flyout = new TrayFlyoutWindow(_folders, new StartupService(), _hotkey!, new TextProvider(), new ErrorReporter());
-            _flyout.Closed += (_, _) =>
-            {
-                _flyout = null;
-                ReleaseIdleResourcesIfNoWindows();
-            };
+            MenuFlyoutItem item = new() { Text = label, Icon = new FontIcon { Glyph = glyph } };
+            AutomationProperties.SetAutomationId(item, automationId);
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
         }
 
-        return _flyout;
+        Add(text.Format("TrayOpen", _services.Folders(profile).Name), "\uE8A7", "TrayOpenItem", () => ShowFlyout(profile));
+        Add(text.Get("FolderSettings"), "\uE70F", "TrayFolderSettingsItem", () => ShowSettings(profile, f => f.ShowFolderSettingsPage(profile)));
+        Add(text.Get("Settings"), "\uE713", "TraySettingsItem", () => ShowSettings(profile, f => f.ShowSettingsPage()));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add(text.Get("Exit"), "\uE7E8", "TrayExitItem", ExitApp);
+        return menu;
     }
 
-    private void ReleaseIdleResourcesIfNoWindows()
+    private TrayFlyoutWindow EnsureFlyout(FolderProfile profile)
     {
-        if (_flyout is null && !_isExiting)
+        if (!_flyouts.TryGetValue(profile.Id, out TrayFlyoutWindow? flyout))
         {
-            MemoryService.ReleaseIdle();
+            // A flyout closes itself after staying hidden for a while; the next open builds a new one.
+            flyout = new TrayFlyoutWindow(profile, _services, () => _icons?.IconOf(profile));
+            flyout.Closed += (_, _) =>
+            {
+                _flyouts.Remove(profile.Id);
+                if (_flyouts.Count == 0 && !_isExiting)
+                {
+                    MemoryService.ReleaseIdle();
+                }
+            };
+            _flyouts[profile.Id] = flyout;
+        }
+
+        return flyout;
+    }
+
+    private void CloseFlyoutsOfRemovedFolders()
+    {
+        foreach ((uint id, TrayFlyoutWindow flyout) in _flyouts.ToList())
+        {
+            if (_services.Profiles.Find(id) is not null)
+            {
+                continue;
+            }
+
+            // Settings run inside a flyout: if this one removed its own folder, carry on in another.
+            bool wasOpen = flyout.IsPopupVisible;
+            flyout.CloseWindow();
+            if (wasOpen)
+            {
+                ShowSettings(_services.Profiles.First, f => f.ShowSettingsPage());
+            }
         }
     }
 
     private void ExitApp()
     {
         _isExiting = true;
-        _flyout?.CloseWindow();
-
-        if (_trayIcon is not null)
+        foreach (TrayFlyoutWindow flyout in _flyouts.Values.ToList())
         {
-            _trayIcon.IsVisible = false;
-            _trayIcon.Dispose();
-            _trayIcon = null;
+            flyout.CloseWindow();
         }
 
-        _hotkey?.Dispose();
-        _hotkey = null;
+        _icons?.Dispose();
+        _icons = null;
+        _hotkeyRegistrar?.Dispose();
+        _hotkeyRegistrar = null;
         _showWait?.Unregister(null);
         _showEvent?.Dispose();
         _singleInstanceMutex?.ReleaseMutex();

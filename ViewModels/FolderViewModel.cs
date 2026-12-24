@@ -9,8 +9,6 @@ namespace TrayFolder.ViewModels;
 
 public sealed partial class FolderViewModel : VisibleViewModel
 {
-    private const uint ListThumbnailSize = 32;
-    private const uint TileThumbnailSize = 96;
     private const int PrefetchedRows = 20;
 
     private static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(150);
@@ -21,6 +19,7 @@ public sealed partial class FolderViewModel : VisibleViewModel
     private readonly IFolderRepository _folders;
     private readonly IFileActions _files;
     private readonly IFileDeleter _deleter;
+    private readonly IFileTransfer _transfer;
     private readonly IFileResources _resources;
     private readonly IFolderWatcher _watcher;
     private readonly IFlyoutNavigation _navigation;
@@ -34,13 +33,15 @@ public sealed partial class FolderViewModel : VisibleViewModel
     private IReadOnlyList<FileEntry> _entries = [];
     private bool _updatingOptions;
 
-    public FolderViewModel(IFolderRepository folders, IFileActions files, IFileDeleter deleter, IFileResources resources,
-        IFolderWatcher watcher, IFlyoutNavigation navigation, ITextProvider text, TimeProvider time, IErrorReporter errors)
+    public FolderViewModel(IFolderRepository folders, IFileActions files, IFileDeleter deleter, IFileTransfer transfer,
+        IFileResources resources, IFolderWatcher watcher, IFlyoutNavigation navigation, ITextProvider text, TimeProvider time,
+        IErrorReporter errors)
         : base(text, errors)
     {
         _folders = folders;
         _files = files;
         _deleter = deleter;
+        _transfer = transfer;
         _resources = resources;
         _watcher = watcher;
         _navigation = navigation;
@@ -54,6 +55,9 @@ public sealed partial class FolderViewModel : VisibleViewModel
         UpdateHeader();
     }
 
+    /// <summary>Files were pasted or dropped into the folder on show, and <see cref="SelectedItems"/> is now those. The view selects them too.</summary>
+    public event EventHandler? FilesArrived;
+
     public ObservableCollection<FileItemViewModel> SelectedItems { get; } = [];
 
     public FolderViewOptions Options { get; }
@@ -63,6 +67,21 @@ public sealed partial class FolderViewModel : VisibleViewModel
     public bool IsGrouped => Options.GroupBy != GroupField.None;
 
     public bool IsFiltered => Options.IsFiltered;
+
+    /// <summary>The size of the rows or tiles, which every row carries too so its template can bind to it.</summary>
+    public ItemLayout Layout => ItemLayout.For(Options);
+
+    public bool ShowControls => Options.ShowControls;
+
+    public bool ShowFolderName => Options.ShowFolderName;
+
+    public bool IsHeaderShown => ShowControls || ShowFolderName;
+
+    /// <summary>With the controls hidden, search is there only while it's in use: Ctrl+F brings it, Escape ends it.</summary>
+    public bool IsSearchShown => ShowControls || IsSearching || SearchText.Length > 0;
+
+    /// <summary>The count also shows whenever something is hiding files, so none go missing unexplained.</summary>
+    public bool IsFooterShown => IsSearchShown || IsFiltered;
 
     public string ViewGlyph => IsTiles ? "" : "";
 
@@ -84,6 +103,8 @@ public sealed partial class FolderViewModel : VisibleViewModel
 
     private bool CanCopySelection => SelectedItems.Count > 0;
 
+    private bool CanPaste => _transfer.HasClipboardFiles;
+
     [ObservableProperty]
     public partial IReadOnlyList<FileItemViewModel> Items { get; private set; } = [];
 
@@ -103,7 +124,13 @@ public sealed partial class FolderViewModel : VisibleViewModel
     public partial string FolderGlyph { get; private set; } = FolderChoice.DefaultGlyph;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSearchShown), nameof(IsFooterShown))]
     public partial string SearchText { get; set; } = string.Empty;
+
+    /// <summary>The user asked for search while the controls are hidden.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSearchShown), nameof(IsFooterShown))]
+    public partial bool IsSearching { get; private set; }
 
     /// <summary>Pinned: light-dismiss is off, so several files can be dragged out one after another.</summary>
     [ObservableProperty]
@@ -165,8 +192,23 @@ public sealed partial class FolderViewModel : VisibleViewModel
     public partial FileItemViewModel? MenuTarget { get; set; }
 
     /// <summary>Loads a row's thumbnail at the size the current view shows it.</summary>
-    public void LoadThumbnail(FileItemViewModel item) =>
-        _ = item.LoadThumbnailAsync(IsTiles ? TileThumbnailSize : ListThumbnailSize, VisibleToken);
+    public void LoadThumbnail(FileItemViewModel item) => _ = item.LoadThumbnailAsync(Layout.ThumbnailSize, VisibleToken);
+
+    /// <summary>A row scrolled away: frees what it holds, but keeps a selected one ready to drag.</summary>
+    public void ReleaseRow(FileItemViewModel item) => item.Release(keepStorageItem: SelectedItems.Contains(item));
+
+    /// <summary>Clears the search and puts its row away if it was only up for searching; false when there was nothing to end.</summary>
+    public bool EndSearch()
+    {
+        if (SearchText.Length == 0 && !IsSearching)
+        {
+            return false;
+        }
+
+        IsSearching = false;
+        ClearSearch();
+        return true;
+    }
 
     /// <summary>Gets a row ready to drag; a press may be the start of one.</summary>
     public void Prefetch(FileItemViewModel item) => _ = item.PrefetchAsync(VisibleToken);
@@ -185,6 +227,26 @@ public sealed partial class FolderViewModel : VisibleViewModel
     {
         _dragged = [];
         IsDragging = false;
+    }
+
+    /// <summary>Says where a drop would go, next to the pointer.</summary>
+    public string DropCaption(string folder) =>
+        Text.Format("CopyTo", FolderPaths.Same(folder, RootPath) ? FolderTitle : FolderPaths.LeafName(folder));
+
+    /// <summary>Copies dropped files into <paramref name="folder"/>: the one on show, or a subfolder they were dropped on.</summary>
+    /// <param name="paths">Still being read, so that the flyout is already held open meanwhile.</param>
+    public Task DropAsync(Task<IReadOnlyList<string>> paths, string folder) => AddFilesAsync(folder, async token =>
+    {
+        TransferPlan plan = TransferPlan.ForDrop(await paths, folder);
+        token.ThrowIfCancellationRequested();
+        await _transfer.RunAsync(plan);
+    });
+
+    public override void Dispose()
+    {
+        // The options belong to the folder's profile, which outlives this flyout.
+        Options.PropertyChanged -= Options_PropertyChanged;
+        base.Dispose();
     }
 
     protected override void OnActivated()
@@ -214,6 +276,7 @@ public sealed partial class FolderViewModel : VisibleViewModel
         // Deleted files stay in the Recycle Bin; only the quick undo goes.
         DismissDeleteNotice();
         EndDrag();
+        IsSearching = false;
     }
 
     protected override void OnFailureReported(Exception exception) =>
@@ -281,6 +344,10 @@ public sealed partial class FolderViewModel : VisibleViewModel
     [RelayCommand]
     private void Search() => Arrange();
 
+    /// <summary>Brings the search row up if the controls are hidden; otherwise it's there already.</summary>
+    [RelayCommand]
+    private void ShowSearch() => IsSearching = !ShowControls;
+
     [RelayCommand]
     private void ClearSearch()
     {
@@ -309,8 +376,42 @@ public sealed partial class FolderViewModel : VisibleViewModel
         return NavigateAndRefreshAsync(path);
     }
 
+    /// <summary>
+    /// What a click or Enter does. Folders open in the list and files preview, except that without the
+    /// extra controls the flyout is a plain launcher and files open right away.
+    /// </summary>
     [RelayCommand]
-    private Task ActivateAsync(FileItemViewModel item)
+    private Task ActivateAsync(FileItemViewModel item) =>
+        item.IsFolder || ShowControls ? PreviewAsync(item) : OpenAsync([item]);
+
+    /// <summary>Whether a click on <paramref name="item"/> opens a menu beside it rather than running <see cref="ActivateCommand"/>.</summary>
+    public bool OpensAsMenu(FileItemViewModel item) => item.IsFolder && Options.FoldersAsMenus;
+
+    /// <summary>One level of a folder's menu. Null when it can't be read; the menu then says so itself, next to the click.</summary>
+    /// <exception cref="OperationCanceledException">The flyout was hidden.</exception>
+    public async Task<FolderMenu?> ReadMenuAsync(string path)
+    {
+        CancellationToken token = VisibleToken;
+        try
+        {
+            IReadOnlyList<FileEntry> entries = await _folders.EnumerateAsync(path, token);
+            token.ThrowIfCancellationRequested();
+            return FolderMenu.From(entries, Options, _time.GetLocalNow().DateTime);
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested)
+        {
+            Errors.Report("Read folder menu", ex);
+            return null;
+        }
+    }
+
+    [RelayCommand]
+    private Task OpenPathAsync(string path) => RunFileActionAsync(token => _files.OpenAsync(path, token));
+
+    [RelayCommand]
+    private Task ShowFolderAsync(string path) => NavigateAndRefreshAsync(path);
+
+    private Task PreviewAsync(FileItemViewModel item)
     {
         if (item.IsFolder)
         {
@@ -334,12 +435,15 @@ public sealed partial class FolderViewModel : VisibleViewModel
         token.ThrowIfCancellationRequested();
         if (path is not null)
         {
-            _folders.SetRoot(path);
+            await ShowRootAsync(path);
         }
     });
 
     [RelayCommand]
-    private Task ChooseKnownFolderAsync(string path) => RunAsync("Choose folder", _ =>
+    private Task ChooseKnownFolderAsync(string path) => RunAsync("Choose folder", _ => ShowRootAsync(path));
+
+    /// <summary>Makes <paramref name="path"/> this icon's folder, or goes back up to it when it already is.</summary>
+    private Task ShowRootAsync(string path)
     {
         if (!FolderPaths.Same(path, RootPath))
         {
@@ -351,13 +455,13 @@ public sealed partial class FolderViewModel : VisibleViewModel
         }
 
         return Task.CompletedTask;
-    });
+    }
 
     [RelayCommand]
     private Task OpenFolderAsync() => RunFileActionAsync(token => _files.OpenFolderAsync(CurrentPath, token));
 
     [RelayCommand]
-    private Task PreviewTargetAsync() => MenuTarget is { } target ? ActivateAsync(target) : Task.CompletedTask;
+    private Task PreviewTargetAsync() => MenuTarget is { } target ? PreviewAsync(target) : Task.CompletedTask;
 
     [RelayCommand]
     private Task OpenTargetsAsync() => OpenAsync(Targets);
@@ -389,6 +493,25 @@ public sealed partial class FolderViewModel : VisibleViewModel
 
     [RelayCommand(CanExecute = nameof(CanCopySelection))]
     private Task CutSelectionAsync() => CutAsync([.. SelectedItems]);
+
+    /// <summary>Copies the clipboard's files into the folder on show, or moves them if they were cut.</summary>
+    [RelayCommand(CanExecute = nameof(CanPaste))]
+    private Task PasteAsync()
+    {
+        string folder = CurrentPath;
+        return AddFilesAsync(folder, async token =>
+        {
+            ClipboardFiles files = await _transfer.ReadClipboardAsync(token);
+            TransferPlan plan = TransferPlan.ForPaste(files, folder);
+            bool isComplete = await _transfer.RunAsync(plan);
+
+            // Cut files pasted where they already are haven't moved, so they can still be pasted elsewhere.
+            if (files.IsCut && isComplete && plan.Sources.Count > 0)
+            {
+                _transfer.EndCut(files);
+            }
+        });
+    }
 
     [RelayCommand]
     private Task CopyTargetPathsAsync() => CopyPathsAsync(Targets);
@@ -433,6 +556,9 @@ public sealed partial class FolderViewModel : VisibleViewModel
 
     [RelayCommand]
     private void SetView(ViewMode value) => Options.View = value;
+
+    [RelayCommand]
+    private void SetIconSize(IconSize value) => Options.IconSize = value;
 
     [RelayCommand]
     private void ClearFilters() => UpdateOptions(() =>
@@ -599,6 +725,47 @@ public sealed partial class FolderViewModel : VisibleViewModel
         });
     }
 
+    /// <summary>
+    /// Runs something that adds files to <paramref name="folder"/>, then selects what arrived. New files can
+    /// be anywhere in the list: a copy keeps its date, so an old one doesn't come out on top.
+    /// Not canceled by hiding once the shell has started, like a delete.
+    /// </summary>
+    private Task AddFilesAsync(string folder, Func<CancellationToken, Task> add) => RunFileActionAsync(async token =>
+    {
+        HashSet<FileEntry> before;
+        using (_navigation.KeepOpen())
+        {
+            // Read from disk, because the list may still be loading. This also stops here if the folder is gone.
+            before = [.. await _folders.EnumerateAsync(folder, token)];
+            await add(token);
+        }
+
+        await RefreshCommand.ExecuteAsync(null);
+        token.ThrowIfCancellationRequested();
+        if (FolderPaths.Same(folder, CurrentPath))
+        {
+            SelectArrivals(before);
+        }
+    });
+
+    /// <summary>Selects the rows of files that are new, or were replaced, since <paramref name="before"/>.</summary>
+    private void SelectArrivals(HashSet<FileEntry> before)
+    {
+        List<FileItemViewModel> arrivals = [.. Items.Where(i => !before.Contains(i.Entry))];
+        if (arrivals.Count == 0)
+        {
+            return;
+        }
+
+        SelectedItems.Clear();
+        foreach (FileItemViewModel item in arrivals)
+        {
+            SelectedItems.Add(item);
+        }
+
+        FilesArrived?.Invoke(this, EventArgs.Empty);
+    }
+
     private Task RunFileActionAsync(Func<CancellationToken, Task> action) => RunAsync("File action", action);
 
     private void RootChanged(object? sender, EventArgs e)
@@ -673,6 +840,7 @@ public sealed partial class FolderViewModel : VisibleViewModel
     {
         _searchDelay.Cancel();
         DateTime now = _time.GetLocalNow().DateTime;
+        ItemLayout layout = Layout;
         Dictionary<string, FileItemViewModel> rows = new(StringComparer.OrdinalIgnoreCase);
         foreach (FileEntry entry in _entries)
         {
@@ -681,6 +849,7 @@ public sealed partial class FolderViewModel : VisibleViewModel
                 ? existing
                 : new FileItemViewModel(entry, now, Text, _resources, Errors);
             row.ShowExtension = Options.ShowExtensions;
+            row.Layout = layout;
             row.RefreshDate(now);
             rows[entry.FullPath] = row;
         }
@@ -717,7 +886,7 @@ public sealed partial class FolderViewModel : VisibleViewModel
         }
     }
 
-    /// <summary>Changes several options as one, so they save and re-sort once.</summary>
+    /// <summary>Changes several options as one, so the list re-sorts once.</summary>
     private void UpdateOptions(Action change)
     {
         _updatingOptions = true;
@@ -733,18 +902,26 @@ public sealed partial class FolderViewModel : VisibleViewModel
         ApplyOptions();
     }
 
-    private void ApplyOptions() => Run("Save view options", () =>
+    private void ApplyOptions() => Run("Apply view options", () =>
     {
-        _folders.ViewOptions = Options;
         OnPropertyChanged(nameof(IsTiles));
         OnPropertyChanged(nameof(ViewGlyph));
         OnPropertyChanged(nameof(IsGrouped));
         OnPropertyChanged(nameof(IsFiltered));
         OnPropertyChanged(nameof(FilterTip));
+        OnPropertyChanged(nameof(ShowControls));
+        OnPropertyChanged(nameof(ShowFolderName));
+        OnPropertyChanged(nameof(IsHeaderShown));
+        OnPropertyChanged(nameof(IsSearchShown));
+        OnPropertyChanged(nameof(IsFooterShown));
+
+        // The pin button goes with the controls, and nothing else could unpin the flyout.
+        IsPinned = IsPinned && ShowControls;
         Arrange();
 
         // A view or grouping switch needs a new item source even when the same rows remain visible.
         OnPropertyChanged(nameof(Groups));
+        OnPropertyChanged(nameof(Layout));
     });
 
     private void UpdateHeader()

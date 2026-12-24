@@ -1,15 +1,10 @@
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using TrayFolder.Core;
 using Windows.Storage;
 
 namespace TrayFolder.Services;
-
-[JsonSerializable(typeof(List<string>))]
-[JsonSerializable(typeof(FolderViewOptions))]
-internal sealed partial class SettingsJsonContext : JsonSerializerContext;
 
 /// <summary>
 /// Typed wrapper over <see cref="ApplicationData.LocalSettings"/>. Every read falls back to a
@@ -19,7 +14,7 @@ internal sealed partial class SettingsJsonContext : JsonSerializerContext;
 /// LocalSettings values must be small (8 KB each) WinRT primitives. Store enums as int, and lists
 /// or records as JSON through a source-generated <c>JsonSerializerContext</c> (trim-safe) with
 /// <see cref="GetJson"/> / <see cref="SetJson"/>. Anything larger belongs in a file under
-/// <c>ApplicationData.Current.LocalFolder</c>.
+/// <c>ApplicationData.Current.LocalFolder</c>. Folder settings go through <see cref="FolderProfileStorage"/>.
 /// </remarks>
 internal static class SettingsService
 {
@@ -30,32 +25,33 @@ internal static class SettingsService
         set => Set(nameof(HasLaunchedBefore), value);
     }
 
-    /// <summary>The folder the flyout shows; null until the user picks one (Downloads is the default).</summary>
-    public static string? FolderPath
-    {
-        get => Get<string?>(nameof(FolderPath), null);
-        set => Set(nameof(FolderPath), value);
-    }
-
-    /// <summary>Folders picked before, most recent first, for the header's folder menu.</summary>
+    /// <summary>Folders picked before, most recent first, for the header's folder menu. All flyouts share them.</summary>
     public static List<string> RecentFolders
     {
-        get => GetJson(nameof(RecentFolders), SettingsJsonContext.Default.ListString) ?? [];
-        set => SetJson(nameof(RecentFolders), value, SettingsJsonContext.Default.ListString);
+        get => GetJson(nameof(RecentFolders), CoreJsonContext.Default.ListString) ?? [];
+        set => SetJson(nameof(RecentFolders), value, CoreJsonContext.Default.ListString);
     }
 
-    /// <summary>The global hotkey: Ctrl+Alt+F until the user changes it; null when they turned it off.</summary>
+    /// <summary>The app-wide hotkey: Ctrl+Alt+F until the user changes it; null when they turned it off.</summary>
     public static HotkeyGesture? Hotkey
     {
         get => Get<string?>(nameof(Hotkey), null) is { } text ? HotkeyGesture.TryParse(text) : HotkeyGesture.Default;
         set => Set(nameof(Hotkey), value?.ToString() ?? string.Empty);
     }
 
-    public static FolderViewOptions ViewOptions
+    /// <summary>The id the next new folder gets; 0 until one has been added.</summary>
+    public static uint NextFolderId
     {
-        get => GetJson(nameof(ViewOptions), SettingsJsonContext.Default.FolderViewOptions) ?? new FolderViewOptions();
-        set => SetJson(nameof(ViewOptions), value, SettingsJsonContext.Default.FolderViewOptions);
+        get => Get(nameof(NextFolderId), 0u);
+        set => Set(nameof(NextFolderId), value);
     }
+
+    /// <summary>The folder from before there could be several (version 1.1 and older), to carry over once.</summary>
+    public static string? LegacyFolderPath => Get<string?>("FolderPath", null);
+
+    /// <summary>The view options that went with <see cref="LegacyFolderPath"/>.</summary>
+    public static FolderViewOptions LegacyViewOptions =>
+        GetJson("ViewOptions", CoreJsonContext.Default.FolderViewOptions) ?? new FolderViewOptions();
 
     public static T? GetJson<T>(string key, JsonTypeInfo<T> typeInfo)
     {

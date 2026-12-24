@@ -6,12 +6,19 @@ namespace TrayFolder.Tests;
 [TestClass]
 public sealed class SettingsViewModelTests
 {
-    private static SettingsViewModel Create(TestStartup startup, TestErrors? errors = null, TestFolders? folders = null, TestNavigation? navigation = null, TestHotkey? hotkey = null) =>
-        new(folders ?? new TestFolders(), startup, hotkey ?? new TestHotkey(), navigation ?? new TestNavigation(), new TestTextProvider(), errors ?? new TestErrors(), "Test");
-
-    private static async Task<SettingsViewModel> ShowAsync(TestStartup startup, TestErrors? errors = null, TestFolders? folders = null, TestNavigation? navigation = null)
+    private static SettingsViewModel Create(TestStartup startup, TestErrors? errors = null, TestFolders? folders = null,
+        TestNavigation? navigation = null, TestProfiles? profiles = null, TestIcons? icons = null)
     {
-        SettingsViewModel vm = Create(startup, errors, folders, navigation);
+        TestProfiles test = profiles ?? new TestProfiles();
+        TestFolders shared = folders ?? new TestFolders();
+        return new SettingsViewModel(test.Store, _ => shared, startup, test.Hotkeys, test.NameOf, icons ?? new TestIcons(),
+            navigation ?? new TestNavigation(), new TestTextProvider(), errors ?? new TestErrors(), "Test");
+    }
+
+    private static async Task<SettingsViewModel> ShowAsync(TestStartup startup, TestErrors? errors = null, TestFolders? folders = null,
+        TestNavigation? navigation = null, TestProfiles? profiles = null, TestIcons? icons = null)
+    {
+        SettingsViewModel vm = Create(startup, errors, folders, navigation, profiles, icons);
         vm.OnShown();
         await vm.LoadStartupCommand.ExecutionTask!;
         return vm;
@@ -158,101 +165,82 @@ public sealed class SettingsViewModelTests
     }
 
     [TestMethod]
-    public async Task ChooseFolder_Picked_SetsRootAndRefreshes()
+    public async Task OnShown_ListsEveryFolderWithItsIcon()
     {
-        TestFolders folders = new();
+        TestProfiles profiles = new(folders: 2);
+        TestIcons icons = new();
+
+        using SettingsViewModel vm = await ShowAsync(new TestStartup(), profiles: profiles, icons: icons);
+
+        CollectionAssert.AreEqual(profiles.Store.Profiles.ToList(), vm.Folders.Select(f => f.Profile).ToList());
+        Assert.IsTrue(vm.Folders.All(f => ReferenceEquals(f.Image, icons.Image)));
+    }
+
+    [TestMethod]
+    public async Task OnShown_IconCannotBeDrawn_StillListsTheFolder()
+    {
+        TestIcons icons = new();
+        TaskCompletionSource<object?> load = new();
+        icons.PendingLoads.Enqueue(load);
+        TestErrors errors = new();
+        using SettingsViewModel vm = await ShowAsync(new TestStartup(), errors, icons: icons);
+
+        load.SetException(new IOException("No icon"));
+
+        Assert.AreEqual(1, vm.Folders.Count);
+        Assert.IsFalse(vm.HasError, "A missing picture isn't worth a warning.");
+        Assert.AreEqual(1, errors.Exceptions.Count);
+    }
+
+    [TestMethod]
+    public async Task OpenFolder_ShowsItsSettings()
+    {
+        TestProfiles profiles = new(folders: 1);
+        TestNavigation navigation = new();
+        using SettingsViewModel vm = await ShowAsync(new TestStartup(), navigation: navigation, profiles: profiles);
+
+        vm.Folders[1].OpenCommand.Execute(null);
+
+        Assert.AreSame(profiles.Store.Profiles[1], navigation.FolderSettings.Single());
+    }
+
+    [TestMethod]
+    public async Task AddFolder_Picked_AddsItAndShowsItsSettings()
+    {
+        TestProfiles profiles = new();
         TestNavigation navigation = new() { PickedFolder = @"C:\Picked" };
-        using SettingsViewModel vm = await ShowAsync(new TestStartup(), folders: folders, navigation: navigation);
+        using SettingsViewModel vm = await ShowAsync(new TestStartup(), navigation: navigation, profiles: profiles);
 
-        await vm.ChooseFolderCommand.ExecuteAsync(null);
+        await vm.AddFolderCommand.ExecuteAsync(null);
 
-        Assert.AreEqual(@"C:\Picked", folders.RootPath);
-        Assert.AreEqual(@"C:\Picked", vm.FolderPath);
-        Assert.IsTrue(vm.CanResetFolder);
+        Assert.AreEqual(@"C:\Picked", profiles.Store.Profiles[1].Path);
+        Assert.AreSame(profiles.Store.Profiles[1], navigation.FolderSettings.Single());
     }
 
     [TestMethod]
-    public async Task ResetFolder_ReturnsToDownloads()
+    public async Task AddFolder_Picked_KeepsTheFlyoutOpenWhileTheIconIsAdded()
     {
-        TestFolders folders = new();
-        using SettingsViewModel vm = await ShowAsync(new TestStartup(), folders: folders);
+        TestProfiles profiles = new();
+        TestNavigation navigation = new() { PickedFolder = @"C:\Picked" };
+        (int Held, int Released) duringAdd = default;
+        profiles.Store.Changed += (_, _) => duringAdd = (navigation.KeepOpenCount, navigation.KeepOpenReleased);
+        using SettingsViewModel vm = await ShowAsync(new TestStartup(), navigation: navigation, profiles: profiles);
 
-        vm.ResetFolderCommand.Execute(null);
+        await vm.AddFolderCommand.ExecuteAsync(null);
 
-        Assert.AreEqual(folders.DownloadsPath, vm.FolderPath);
-        Assert.IsFalse(vm.CanResetFolder);
+        Assert.AreEqual((1, 0), duringAdd, "The new tray icon takes focus from the flyout.");
+        Assert.AreEqual((1, 1), (navigation.KeepOpenCount, navigation.KeepOpenReleased));
     }
 
     [TestMethod]
-    public void OnShown_DefaultHotkey_ShowsCtrlAltF()
+    public async Task AddFolder_Canceled_AddsNothing()
     {
-        using SettingsViewModel vm = Create(new TestStartup());
+        TestProfiles profiles = new();
+        using SettingsViewModel vm = await ShowAsync(new TestStartup(), profiles: profiles);
 
-        vm.OnShown();
+        await vm.AddFolderCommand.ExecuteAsync(null);
 
-        Assert.AreEqual("Ctrl+Alt+F", vm.HotkeyText);
-        Assert.IsFalse(vm.CanResetHotkey);
-        Assert.IsTrue(vm.CanTurnOffHotkey);
-    }
-
-    [TestMethod]
-    public void SetHotkey_ValidGesture_AppliesItAndStopsRecording()
-    {
-        TestHotkey hotkey = new();
-        using SettingsViewModel vm = Create(new TestStartup(), hotkey: hotkey);
-        vm.OnShown();
-        vm.StartHotkeyRecordingCommand.Execute(null);
-
-        vm.SetHotkey(new HotkeyGesture(HotkeyModifiers.Control | HotkeyModifiers.Shift, 'K'));
-
-        Assert.AreEqual("Ctrl+Shift+K", hotkey.Gesture?.ToString());
-        Assert.AreEqual("Ctrl+Shift+K", vm.HotkeyText);
-        Assert.IsFalse(vm.IsRecordingHotkey);
-        Assert.IsTrue(vm.CanResetHotkey);
-    }
-
-    [TestMethod]
-    public void SetHotkey_NoModifier_IsRejectedAndKeepsRecording()
-    {
-        TestHotkey hotkey = new();
-        using SettingsViewModel vm = Create(new TestStartup(), hotkey: hotkey);
-        vm.OnShown();
-        vm.StartHotkeyRecordingCommand.Execute(null);
-
-        vm.SetHotkey(new HotkeyGesture(HotkeyModifiers.None, 'K'));
-
-        Assert.AreEqual(HotkeyGesture.Default, hotkey.Gesture);
-        Assert.IsTrue(vm.IsRecordingHotkey);
-        StringAssert.Contains(vm.HotkeyDescription, "Ctrl, Alt, Shift or Win");
-    }
-
-    [TestMethod]
-    public void SetHotkey_InUse_ExplainsTheConflict()
-    {
-        TestHotkey hotkey = new() { Status = HotkeyResult.InUse };
-        using SettingsViewModel vm = Create(new TestStartup(), hotkey: hotkey);
-        vm.OnShown();
-
-        vm.SetHotkey(new HotkeyGesture(HotkeyModifiers.Control | HotkeyModifiers.Alt, 'G'));
-
-        StringAssert.Contains(vm.HotkeyDescription, "used by another app");
-    }
-
-    [TestMethod]
-    public void TurnOffAndResetHotkey_RoundTrip()
-    {
-        TestHotkey hotkey = new();
-        using SettingsViewModel vm = Create(new TestStartup(), hotkey: hotkey);
-        vm.OnShown();
-
-        vm.TurnOffHotkeyCommand.Execute(null);
-        Assert.IsNull(hotkey.Gesture);
-        Assert.AreEqual("Off", vm.HotkeyText);
-        Assert.IsFalse(vm.CanTurnOffHotkey);
-
-        vm.ResetHotkeyCommand.Execute(null);
-        Assert.AreEqual(HotkeyGesture.Default, hotkey.Gesture);
-        Assert.AreEqual("Ctrl+Alt+F", vm.HotkeyText);
+        Assert.AreEqual(1, profiles.Store.Profiles.Count);
     }
 
     [TestMethod]
@@ -260,11 +248,11 @@ public sealed class SettingsViewModelTests
     {
         using SettingsViewModel vm = Create(new TestStartup());
         vm.OnShown();
-        vm.StartHotkeyRecordingCommand.Execute(null);
+        vm.Hotkey.StartCommand.Execute(null);
 
         vm.OnHidden();
 
-        Assert.IsFalse(vm.IsRecordingHotkey);
+        Assert.IsFalse(vm.Hotkey.IsRecording);
     }
 
     [TestMethod]

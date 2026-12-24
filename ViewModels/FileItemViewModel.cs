@@ -10,6 +10,7 @@ public sealed partial class FileItemViewModel : ObservableObject
     private readonly IFileResources _resources;
     private readonly IErrorReporter _errors;
     private readonly LatestRequest _thumbnailRequest = new();
+    private readonly LatestRequest _resolveRequest = new();
     private Task? _resolving;
     private CancellationToken _resolvingToken;
     private uint _thumbnailSize;
@@ -33,7 +34,7 @@ public sealed partial class FileItemViewModel : ObservableObject
 
     public double ItemOpacity => Entry.IsHidden ? 0.6 : 1.0;
 
-    public string DisplayName => ShowExtension || IsFolder ? Entry.Name : Path.GetFileNameWithoutExtension(Entry.Name);
+    public string DisplayName => FolderViewPolicy.DisplayName(Entry, ShowExtension);
 
     public string SizeText => IsFolder ? string.Empty : FolderViewPolicy.FormatSize(Entry.Size);
 
@@ -52,6 +53,9 @@ public sealed partial class FileItemViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayName))]
     public partial bool ShowExtension { get; set; } = true;
+
+    [ObservableProperty]
+    public partial ItemLayout Layout { get; set; } = ItemLayout.Default;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Details))]
@@ -110,10 +114,32 @@ public sealed partial class FileItemViewModel : ObservableObject
         }
     }
 
-    public override string ToString() => _text.Format("FileAccessibleName", Entry.Name, Details);
-
-    private async Task ResolveAsync(CancellationToken token)
+    /// <summary>
+    /// Frees what a row needs only on screen; showing it again loads both again. Without this, scrolling
+    /// a folder of photos to the end keeps every thumbnail in it. <paramref name="keepStorageItem"/> is
+    /// for selected rows, which a drag can take along from off screen.
+    /// </summary>
+    public void Release(bool keepStorageItem = false)
     {
+        _thumbnailRequest.Cancel();
+        _thumbnailSize = 0;
+        Thumbnail = null;
+        if (!keepStorageItem)
+        {
+            _resolveRequest.Cancel();
+            _resolving = null;
+            StorageItem = null;
+        }
+    }
+
+    /// <summary>What a screen reader calls the row. It leaves out the details when the user chose not to see them.</summary>
+    public override string ToString() =>
+        Layout.ShowDetails ? _text.Format("FileAccessibleName", Entry.Name, Details) : Entry.Name;
+
+    private async Task ResolveAsync(CancellationToken cancellationToken)
+    {
+        using LatestRequest.Scope request = _resolveRequest.Begin(cancellationToken);
+        CancellationToken token = request.Token;
         try
         {
             object item = await _resources.ResolveAsync(Entry, token);

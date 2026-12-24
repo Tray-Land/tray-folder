@@ -91,6 +91,72 @@ public sealed class FileItemViewModelTests
     }
 
     [TestMethod]
+    public async Task Release_Loaded_DropsTheThumbnailAndStorageItem()
+    {
+        FileItemViewModel item = TestEntries.Item("a.txt");
+        await item.LoadThumbnailAsync(32, CancellationToken.None);
+        List<string?> notifications = [];
+        item.PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
+
+        item.Release();
+
+        Assert.IsNull(item.Thumbnail);
+        Assert.IsNull(item.StorageItem);
+        CollectionAssert.Contains(notifications, nameof(FileItemViewModel.HasThumbnail));
+    }
+
+    [TestMethod]
+    public async Task Release_ThenLoadedAgain_GetsBothBack()
+    {
+        TestResources resources = new();
+        FileItemViewModel item = TestEntries.Item("a.txt", resources);
+        await item.LoadThumbnailAsync(96, CancellationToken.None);
+        item.Release();
+
+        await item.LoadThumbnailAsync(32, CancellationToken.None);
+
+        Assert.AreEqual(2, resources.ThumbnailCalls.Count);
+        Assert.IsNotNull(item.Thumbnail);
+        Assert.IsNotNull(item.StorageItem);
+    }
+
+    [TestMethod]
+    public async Task Release_WhileLoading_IgnoresWhatArrivesLater()
+    {
+        TestResources resources = new() { PendingResolve = new TaskCompletionSource<object>() };
+        TaskCompletionSource<object?> thumbnail = new();
+        resources.PendingThumbnails.Enqueue(thumbnail);
+        FileItemViewModel item = TestEntries.Item("a.txt", resources);
+
+        Task loading = item.LoadThumbnailAsync(32, CancellationToken.None);
+        Task resolving = item.PrefetchAsync(CancellationToken.None);
+        item.Release();
+        thumbnail.SetResult(new object());
+        resources.PendingResolve.SetResult("resolved");
+        await Task.WhenAll(loading, resolving);
+
+        Assert.IsTrue(resources.ThumbnailCalls[0].Token.IsCancellationRequested);
+        Assert.IsNull(item.Thumbnail);
+        Assert.IsNull(item.StorageItem);
+    }
+
+    [TestMethod]
+    public async Task Release_WhileResolving_LaterPrefetchStartsOver()
+    {
+        TestResources resources = new() { PendingResolve = new TaskCompletionSource<object>() };
+        FileItemViewModel item = TestEntries.Item("a.txt", resources);
+
+        Task first = item.PrefetchAsync(CancellationToken.None);
+        item.Release();
+        Task second = item.PrefetchAsync(CancellationToken.None);
+        resources.PendingResolve.SetResult("resolved");
+        await Task.WhenAll(first, second);
+
+        Assert.AreEqual(2, resources.Resolved.Count);
+        Assert.AreEqual("resolved", item.StorageItem);
+    }
+
+    [TestMethod]
     public async Task Prefetch_CalledTwiceWhileResolving_ResolvesOnce()
     {
         TestResources resources = new() { PendingResolve = new TaskCompletionSource<object>() };

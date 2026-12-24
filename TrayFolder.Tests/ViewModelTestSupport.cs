@@ -35,6 +35,7 @@ internal sealed class TestFolders : IFolderRepository
 {
     public string RootPath { get; private set; } = @"C:\files";
     public string DownloadsPath => @"C:\Downloads";
+    public string Name => FolderPaths.LeafName(RootPath);
     public IReadOnlyList<string> RecentFolders { get; set; } = [];
     public FolderViewOptions ViewOptions { get; set; } = new() { GroupBy = GroupField.None };
     public event EventHandler? RootChanged;
@@ -103,6 +104,8 @@ internal sealed class TestNavigation : IFlyoutNavigation
     }
     public void ShowMainPage() => BackCalls++;
     public void ShowSettingsPage() => SettingsCalls++;
+    public List<FolderProfile> FolderSettings { get; } = [];
+    public void ShowFolderSettingsPage(FolderProfile profile) => FolderSettings.Add(profile);
     public void ShowDetailPage(FileItemViewModel item, IReadOnlyList<FileItemViewModel> siblings)
     {
         DetailItem = item;
@@ -188,17 +191,6 @@ internal sealed class TestStartup : IStartupService
     }
 }
 
-internal sealed class TestHotkey : IHotkeyService
-{
-    public HotkeyGesture? Gesture { get; private set; } = HotkeyGesture.Default;
-    public HotkeyResult Status { get; set; } = HotkeyResult.Registered;
-    public HotkeyResult Set(HotkeyGesture? gesture)
-    {
-        Gesture = gesture;
-        return gesture is null ? HotkeyResult.Disabled : Status;
-    }
-}
-
 internal sealed class TestPreview : IFilePreview
 {
     public Queue<TaskCompletionSource<PreviewResult>> Loads { get; } = [];
@@ -260,4 +252,48 @@ internal sealed class TestDeleter : IFileDeleter
         Restores.Add(items);
         return Task.FromResult(RestoredCount >= 0 ? RestoredCount : items.Count);
     }
+}
+
+internal sealed class TestTransfer : IFileTransfer
+{
+    public ClipboardFiles? Clipboard { get; set; }
+    public List<TransferPlan> Plans { get; } = [];
+    public List<ClipboardFiles> EndedCuts { get; } = [];
+    public bool IsComplete { get; set; } = true;
+    public Exception? Error { get; set; }
+
+    /// <summary>What the transfer does to the folder, for a test that looks at the list afterwards.</summary>
+    public Action? OnRun { get; set; }
+
+    public bool HasClipboardFiles => Clipboard is not null;
+
+    public Task<ClipboardFiles> ReadClipboardAsync(CancellationToken cancellationToken) => Task.FromResult(Clipboard!);
+
+    public Task<bool> RunAsync(TransferPlan plan)
+    {
+        Plans.Add(plan);
+        OnRun?.Invoke();
+        return Error is { } error ? Task.FromException<bool>(error) : Task.FromResult(IsComplete);
+    }
+
+    public void EndCut(ClipboardFiles files) => EndedCuts.Add(files);
+}
+
+internal sealed class TestIcons : IFolderIcons
+{
+    public bool IsTaskbarLight { get; set; }
+    public List<TrayIconStyle> Loads { get; } = [];
+    public Queue<TaskCompletionSource<object?>> PendingLoads { get; } = [];
+    public object? Image { get; set; } = new();
+    public TrayIconStyle? Picked { get; set; }
+    public Exception? PickError { get; set; }
+
+    public Task<object?> LoadAsync(TrayIconStyle style, uint size, CancellationToken cancellationToken)
+    {
+        Loads.Add(style);
+        return PendingLoads.Count > 0 ? PendingLoads.Dequeue().Task : Task.FromResult(Image);
+    }
+
+    public Task<TrayIconStyle?> PickAsync(TrayIconStyle current) =>
+        PickError is { } error ? Task.FromException<TrayIconStyle?>(error) : Task.FromResult(Picked);
 }
