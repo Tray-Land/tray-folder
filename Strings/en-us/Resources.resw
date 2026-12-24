@@ -114,7 +114,6 @@
   <data name="Extensions.Text" xml:space="preserve"><value>File name extensions</value></data>
   <data name="HiddenItems.Text" xml:space="preserve"><value>Hidden items</value></data>
   <data name="MenuDelete.Text" xml:space="preserve"><value>Delete</value></data>
-  <data name="SwipeDelete.Text" xml:space="preserve"><value>Delete</value></data>
   <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="DeleteConfirm" xml:space="preserve"><value>Move to Recycle Bin</value></data>
   <data name="DeleteConfirmOne" xml:space="preserve"><value>Delete “{0}”?</value></data>

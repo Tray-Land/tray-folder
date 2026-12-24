@@ -12,22 +12,6 @@
 
     <Page.Resources>
         <DataTemplate x:Key="ListItemTemplate" x:DataType="viewmodels:FileItemViewModel">
-            <!--  Swipe a row left (touch or pen) to delete it; mouse and keyboard use Delete or the menu.  -->
-            <!--  MinHeight, because the default would keep compact rows as tall as normal ones.  -->
-            <SwipeControl MinHeight="0">
-              <SwipeControl.RightItems>
-                <SwipeItems Mode="Execute">
-                  <SwipeItem
-                      x:Uid="SwipeDelete"
-                      Background="{ThemeResource SystemFillColorCriticalBrush}"
-                      Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
-                      Invoked="DeleteSwipe_Invoked">
-                    <SwipeItem.IconSource>
-                      <FontIconSource Glyph="&#xE74D;" />
-                    </SwipeItem.IconSource>
-                  </SwipeItem>
-                </SwipeItems>
-              </SwipeControl.RightItems>
             <Grid
                 Padding="{x:Bind views:UiBindings.RowPadding(Layout), Mode=OneWay}"
                 Background="Transparent"
@@ -64,7 +48,6 @@
                         Visibility="{x:Bind Layout.ShowDetails, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
-            </SwipeControl>
         </DataTemplate>
 
         <DataTemplate x:Key="TileItemTemplate" x:DataType="viewmodels:FileItemViewModel">

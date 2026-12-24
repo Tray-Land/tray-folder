@@ -392,15 +392,6 @@ public sealed partial class FlyoutPage : Page, IFlyoutPage
         return TryExecute(ViewModel.DeleteTargetsCommand);
     }
 
-    private void DeleteSwipe_Invoked(SwipeItem sender, SwipeItemInvokedEventArgs args)
-    {
-        if (args.SwipeControl.DataContext is FileItemViewModel item)
-        {
-            ViewModel.MenuTarget = item;
-            TryExecute(ViewModel.DeleteTargetsCommand);
-        }
-    }
-
     private void RecycleBin_DragOver(object sender, DragEventArgs e)
     {
         // Only rows dragged out of this list can be dropped here, not files from elsewhere.
