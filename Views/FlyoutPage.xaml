@@ -598,6 +598,15 @@
                     <Setter Property="MinHeight" Value="28" />
                 </Style>
             </ListView.ItemContainerStyle>
+            <!--
+                Keep half a screen of rows ready to scroll to. The default is 4 screens: 45 rows where 9
+                show, which cost about 25 MB more with three flyouts open.
+            -->
+            <ListView.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <ItemsStackPanel CacheLength="0.5" />
+                </ItemsPanelTemplate>
+            </ListView.ItemsPanel>
             <ListView.GroupStyle>
                 <GroupStyle HeaderTemplate="{StaticResource GroupHeaderTemplate}" HidesIfEmpty="True" />
             </ListView.GroupStyle>
@@ -620,6 +629,12 @@
             SelectionChanged="Items_SelectionChanged"
             SelectionMode="Extended"
             Visibility="{x:Bind ViewModel.IsTiles, Mode=OneWay}">
+            <!--  As small a cache as the list's, for the same reason.  -->
+            <GridView.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <ItemsWrapGrid CacheLength="0.5" Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </GridView.ItemsPanel>
             <GridView.GroupStyle>
                 <GroupStyle HeaderTemplate="{StaticResource GroupHeaderTemplate}" HidesIfEmpty="True" />
             </GridView.GroupStyle>
